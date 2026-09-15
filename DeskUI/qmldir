@@ -1,0 +1,17 @@
+module DeskUI
+
+singleton Constants 1.0 Constants.qml
+
+Main 1.0 Main.qml
+
+ClockScreen 1.0 Screens/ClockScreen.ui.qml
+ClockScreenLogic 1.0 Screens/ClockScreenLogic.qml
+
+DeskControlScreen 1.0 Screens/DeskControlScreen.ui.qml
+DeskControlScreenLogic 1.0 Screens/DeskControlScreenLogic.qml
+
+PlatformsPanel 1.0 Panels/PlatformsPanel.ui.qml
+VoiceGesturePanel 1.0 Panels/VoiceGesturePanel.ui.qml
+PresetsPanel 1.0 Panels/PresetsPanel.ui.qml
+SettingsPanel 1.0 Panels/SettingsPanel.ui.qml
+StatusPanel 1.0 Panels/StatusPanel.ui.qml

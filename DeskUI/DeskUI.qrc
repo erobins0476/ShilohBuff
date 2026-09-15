@@ -1,0 +1,18 @@
+<RCC>
+    <qresource>
+        <file>App.qml</file>
+        <file>Constants.qml</file>
+        <file>DeskUI.qmlproject</file>
+        <file>Main.qml</file>
+        <file>Panels/PlatformsPanel.ui.qml</file>
+        <file>Panels/PresetsPanel.ui.qml</file>
+        <file>Panels/SettingsPanel.ui.qml</file>
+        <file>Panels/StatusPanel.ui.qml</file>
+        <file>Panels/VoiceGesturePanel.ui.qml</file>
+        <file>Screens/ClockScreen.ui.qml</file>
+        <file>Screens/ClockScreenLogic.qml</file>
+        <file>Screens/DeskControlScreen.ui.qml</file>
+        <file>Screens/DeskControlScreenLogic.qml</file>
+        <file>qmldir</file>
+    </qresource>
+</RCC>

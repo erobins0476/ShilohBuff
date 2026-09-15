@@ -1,0 +1,31 @@
+/* This is the project file Qt Design Studio opens (File > Open Project).
+   It tells Design Studio which file to run and where your QML files live.
+   If your installed Design Studio version rewrites this on first open,
+   that's normal and fine. */
+import QmlProject
+
+Project {
+    mainFile: "App.qml"
+    mainUiFile: "Screens/DeskControlScreen.ui.qml"
+
+    qdsVersion: "4.0"
+
+    // No importPaths entry needed: every file now reaches its neighbors
+    // (Constants.qml, Panels/, Screens/) via plain relative imports like
+    // import "../" and import "../Panels", instead of a named module
+    // import. Relative imports don't depend on QML_IMPORT_PATH at all.
+
+    QmlFiles {
+        directory: "."
+    }
+    QmlFiles {
+        directory: "Screens"
+    }
+    QmlFiles {
+        directory: "Panels"
+    }
+
+    Environment {
+        QT_QUICK_CONTROLS_STYLE: "Basic"
+    }
+}

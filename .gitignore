@@ -1,0 +1,29 @@
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments (each teammate creates their own locally)
+.venv/
+venv/
+env/
+gesture_env/
+
+# --- Qt / Qt Design Studio ---
+*.qtds/
+.qtds/
+*.user
+*.autosave
+CMakeLists.txt.user
+
+# --- Editors / IDEs ---
+.vscode/
+.idea/
+
+# --- OS junk ---
+.DS_Store
+Thumbs.db
+
+# --- Logs / local test artifacts ---
+*.log
