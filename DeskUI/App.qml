@@ -8,9 +8,9 @@ import QtQuick.Window
 // launch the app. It just sizes itself from Constants and loads Main.qml.
 Window {
     id: appWindow
-    width: Constants.width
-    height: Constants.height
     visible: true
+    flags: Qt.FramelessWindowHint
+    visibility: Window.FullScreen
     title: "Desk Control"
 
     Main {

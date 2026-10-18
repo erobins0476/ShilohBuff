@@ -18,8 +18,8 @@ Rectangle {
 
     Column {
         anchors.fill: parent
-        anchors.margins: 30
-        spacing: 12
+        anchors.margins: 20
+        spacing: 6
 
         Text {
             text: "Settings"
@@ -30,106 +30,126 @@ Rectangle {
 
         Item {
             width: 1
-            height: 4
+            height: 2
         }
 
-        Row {
+        Column {
+            height: parent.height - 54
             width: parent.width
-            spacing: 16
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: parent.height / 6
+            leftPadding: 8
+            spacing: 8
 
-            TextField {
-                id: targetHour
-                width: parent.width * 0.19 - parent.spacing / 2
-                height: parent.height
-                placeholderText: "HH"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 23
-                    decimals: 0
-                }
+            Row {
+                height: parent.height / 4 - parent.spacing / 4
+                spacing: 16
+                width: parent.width
 
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-
-            TextField {
-                id: targetMinute
-                width: parent.width * 0.19 - parent.spacing / 2
-                height: parent.height
-                placeholderText: "MM"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 59
-                    decimals: 0
-                }
-
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-
-            ComboBox {
-                id: timeModeCombo
-                width: parent.width * 0.19 - parent.spacing / 2
-                height: parent.height
-                model: ["AM", "PM", "Military"]
-                currentIndex: 1
-                onActivated: root.timeModeSelected(currentText)
-
-                contentItem: Text {
-                    text: timeModeCombo.displayText
-                    font.pixelSize: 14
+                Text {
+                    text: cameraToggle.checked ? "Camera Status: Online" : "Camera Status: Offline"
+                    font.pixelSize: 15
                     color: Constants.textPrimaryColor
                     verticalAlignment: Text.AlignVCenter
-                    leftPadding: 12
                 }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1.5
-                }
-                delegate: ItemDelegate {
-                    width: timeModeCombo.width
-                    height: Constants.buttonHeight
-                    highlighted: timeModeCombo.highlightedIndex === index
 
-                    contentItem: Text {
-                        text: modelData
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                        verticalAlignment: Text.AlignVCenter
-                        leftPadding: 12
+                Switch {
+                    id: cameraToggle
+                    checked: false
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right
+
+                    indicator: Rectangle {
+                        implicitWidth: 60
+                        implicitHeight: 28
+                        radius: height / 2
+                        color: cameraToggle.checked ? Constants.onlineColor : Constants.dangerColor
+                        border.color: Constants.cardBorderColor
+                        border.width: 1
+
+                        // The little circle that slides left/right
+                        Rectangle {
+                            x: cameraToggle.checked ? parent.width - width - 3 : 3
+                            y: 3
+                            width: parent.height - 6
+                            height: parent.height - 6
+                            radius: height / 2
+                            color: "#ffffff"
+
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: 150
+                                }
+                            }
+                        }
                     }
-                    background: Rectangle {
-                        color: highlighted ? Constants.activeTintColor : Constants.cardBackgroundColor
-                    }
+                    onToggled: root.cameraToggled(!checked)
+                }
+            }
+
+            Row {
+                height: parent.height / 4 - parent.spacing / 4
+                spacing: 16
+                width: parent.width
+
+                Text {
+                    text: micToggle.checked ? "Microphone Status: Online" : "Microphone Status: Offline"
+                    font.pixelSize: 15
+                    color: Constants.textPrimaryColor
+                    verticalAlignment: Text.AlignVCenter
                 }
 
-                popup: Popup {
-                    y: timeModeCombo.height + 4
-                    width: timeModeCombo.width
-                    implicitHeight: contentItem.implicitHeight
-                    padding: 1
+                Switch {
+                    id: micToggle   
+                    checked: false
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right
 
-                    contentItem: ListView {
-                        clip: true
-                        implicitHeight: contentHeight
-                        model: timeModeCombo.popup.visible ? timeModeCombo.delegateModel : null
-                        currentIndex: timeModeCombo.highlightedIndex
+                    indicator: Rectangle {
+                        implicitWidth: 60
+                        implicitHeight: 28
+                        radius: height / 2
+                        color: micToggle.checked ? Constants.onlineColor : Constants.dangerColor
+                        border.color: Constants.cardBorderColor
+                        border.width: 1
+
+                        // The little circle that slides left/right
+                        Rectangle {
+                            x: micToggle.checked ? parent.width - width - 3 : 3
+                            y: 3
+                            width: parent.height - 6
+                            height: parent.height - 6
+                            radius: height / 2
+                            color: "#ffffff"
+                            
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: 150
+                                }
+                            }
+                        }
+                    }
+                    onToggled: root.micToggled(!checked)
+                }
+            }
+
+            Row {
+                width: parent.width - parent.spacing - 8
+                spacing: 8
+                height: parent.height / 4 - parent.spacing / 4
+
+                TextField {
+                    id: targetDeskName
+                    width: parent.width * 0.60 - parent.spacing / 2
+                    height: parent.height
+                    placeholderText: "Enter new desk name"
+                    color: Constants.textPrimaryColor
+                    placeholderTextColor: Constants.textMutedColor
+                    horizontalAlignment: Text.AlignLeft
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    validator: DoubleValidator {
+                        bottom: 0
+                        top: 23
+                        decimals: 0
                     }
 
                     background: Rectangle {
@@ -139,280 +159,169 @@ Rectangle {
                         border.width: 1
                     }
                 }
-            }
 
-            Button {
-                id: timeButton
-                text: "Set System Time"
-                width: parent.width * 0.40 - parent.spacing / 2
-                height: parent.height
-                enabled: targetHour.text.length > 0
-                         && targetMinute.text.length > 0
-                         && targetHour.acceptableInput
-                         && targetMinute.acceptableInput
-                onClicked: root.setDateTimeClicked()
-                contentItem: Text {
-                    text: timeButton.text
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
+                
+                Rectangle {
+                    id: deskNameButton
+                    width: parent.width * 0.40 - parent.spacing / 2
+                    height: parent.height
                     radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
                     border.color: Constants.cardBorderColor
                     border.width: 1
+                    color: deskNameButtonMouseArea.containsMouse
+                        ? Constants.cardBorderColor
+                        : Constants.cardBackgroundColor
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.leftMargin: 12
+                        spacing: 2
+
+                        Text {
+                            text: "Set Desk Name"
+                            color: Constants.textPrimaryColor
+                            font.pixelSize: 14
+                        }
+                    }
+
+                    MouseArea {
+                        id: deskNameButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.setDeskNameClicked()
+                    }
                 }
             }
-        }
 
-        Row {
-            width: parent.width
-            spacing: 16
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: parent.height / 6
+            Row {
+                width: parent.width - parent.spacing - 8
+                spacing: 8
+                height: parent.height / 4 - parent.spacing / 4
 
-            ComboBox {
-                id: monthCombo
-                width: parent.width * 0.27 - parent.spacing / 2
-                height: parent.height
-                model: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-                currentIndex: 1
-                onActivated: root.timeModeSelected(currentText)
+                Item {
+                    id: volumeSlider
 
-                contentItem: Text {
-                    text: monthCombo.displayText
-                    font.pixelSize: 14
-                    color: Constants.textPrimaryColor
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: 12
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1.5
-                }
-                delegate: ItemDelegate {
-                    width: monthCombo.width
+                    width: parent.width * 0.60 - parent.spacing / 2
                     height: Constants.buttonHeight
-                    highlighted: monthCombo.highlightedIndex === index
+                    anchors.verticalCenter: parent.verticalCenter
 
-                    contentItem: Text {
-                        text: modelData
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                        verticalAlignment: Text.AlignVCenter
-                        leftPadding: 12
-                    }
-                    background: Rectangle {
-                        color: highlighted ? Constants.activeTintColor : Constants.cardBackgroundColor
-                    }
-                }
+                    property real value: 0
+                    property real from: 0
+                    property real to: 100
 
-                popup: Popup {
-                    y: monthCombo.height + 4
-                    width: monthCombo.width
-                    implicitHeight: contentItem.implicitHeight
-                    padding: 1
+                    Rectangle {
+                        id: track
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.right: parent.right
 
-                    contentItem: ListView {
-                        clip: true
-                        implicitHeight: contentHeight
-                        model: monthCombo.popup.visible ? monthCombo.delegateModel : null
-                        currentIndex: monthCombo.highlightedIndex
+                        height: 6
+                        radius: height / 2
+                        color: Constants.cardBorderColor
+
+                        Rectangle {
+                            width: handle.x + handle.width / 2
+                            height: parent.height
+                            radius: height / 2
+                            color: Constants.textMutedColor
+                        }
                     }
 
-                    background: Rectangle {
+                    Rectangle {
+                        id: handle
+
+                        width: 18
+                        height: 18
                         radius: Constants.buttonRadius
-                        color: Constants.cardBackgroundColor
+
+                        x: (volumeSlider.value - volumeSlider.from)
+                        / (volumeSlider.to - volumeSlider.from)
+                        * (track.width - width)
+
+                        anchors.verticalCenter: track.verticalCenter
+
+                        color: mouseArea.pressed
+                            ? Constants.textPrimaryColor
+                            : Constants.textMutedColor
+
                         border.color: Constants.cardBorderColor
                         border.width: 1
-                    }
-                }
-            }
 
-            ComboBox {
-                id: dayCombo
-                width: parent.width * 0.15 - parent.spacing / 2
-                height: parent.height
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31"]
-                currentIndex: 1
-                onActivated: root.timeModeSelected(currentText)
+                        Behavior on x {
+                            NumberAnimation {
+                                duration: 75
+                            }
+                        }
 
-                contentItem: Text {
-                    text: dayCombo.displayText
-                    font.pixelSize: 14
-                    color: Constants.textPrimaryColor
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: 12
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1.5
-                }
-                delegate: ItemDelegate {
-                    width: dayCombo.width
-                    height: Constants.buttonHeight
-                    highlighted: dayCombo.highlightedIndex === index
+                        MouseArea {
+                            id: mouseArea
 
-                    contentItem: Text {
-                        text: modelData
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                        verticalAlignment: Text.AlignVCenter
-                        leftPadding: 12
-                    }
-                    background: Rectangle {
-                        color: highlighted ? Constants.activeTintColor : Constants.cardBackgroundColor
-                    }
-                }
+                            anchors.fill: parent
+                            hoverEnabled: true
 
-                popup: Popup {
-                    y: dayCombo.height + 4
-                    width: dayCombo.width
-                    implicitHeight: contentItem.implicitHeight
-                    padding: 1
+                            drag.target: handle
+                            drag.axis: Drag.XAxis
+                            drag.minimumX: 0
+                            drag.maximumX: track.width - handle.width
 
-                    contentItem: ListView {
-                        clip: true
-                        implicitHeight: contentHeight
-                        model: dayCombo.popup.visible ? dayCombo.delegateModel : null
-                        currentIndex: dayCombo.highlightedIndex
+                            onPositionChanged: {
+                                if (pressed) {
+                                    volumeSlider.value =
+                                        volumeSlider.from +
+                                        (handle.x / (track.width - handle.width)) *
+                                        (volumeSlider.to - volumeSlider.from)
+                                }
+                            }
+                        }
                     }
 
-                    background: Rectangle {
-                        radius: Constants.buttonRadius
-                        color: Constants.cardBackgroundColor
-                        border.color: Constants.cardBorderColor
-                        border.width: 1
+                    MouseArea {
+                        anchors.fill: track
+                        z: -1
+
+                        onClicked: function(mouse) {
+                            var position = mouse.x
+                            position = Math.max(0, Math.min(track.width, position))
+
+                            volumeSlider.value =
+                                volumeSlider.from +
+                                (position / track.width) *
+                                (volumeSlider.to - volumeSlider.from)
+                        }
                     }
                 }
-            }
 
-            TextField {
-                id: targetYear
-                width: parent.width * 0.15 - parent.spacing / 2
-                height: parent.height
-                placeholderText: "YYYY"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 3000
-                    decimals: 0
-                }
-
-                background: Rectangle {
+                Rectangle {
+                    id: speakerButton
+                    width: parent.width * 0.40 - parent.spacing / 2
+                    height: parent.height
                     radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
                     border.color: Constants.cardBorderColor
                     border.width: 1
-                }
-            }
+                    color: speakerButtonMouseArea.containsMouse
+                        ? Constants.cardBorderColor
+                        : Constants.cardBackgroundColor
 
-            Button {
-                id: dateButton
-                text: "Set System Date"
-                width: parent.width * 0.40 - parent.spacing / 2
-                height: parent.height
-                onClicked: root.setDeskNameClicked()
-                contentItem: Text {
-                    text: dateButton.text
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-        }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.leftMargin: 12
+                        spacing: 2
 
-        Row {
-            width: parent.width
-            spacing: 16
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: parent.height / 6
+                        Text {
+                            text: "Set Volume"
+                            color: Constants.textPrimaryColor
+                            font.pixelSize: 14
+                        }
+                    }
 
-            TextField {
-                id: targetDeskName
-                width: parent.width * 0.60 - parent.spacing / 2
-                height: parent.height
-                placeholderText: "Enter new desk name"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 23
-                    decimals: 0
-                }
-
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-
-            Button {
-                id: deskNameButton
-                text: "Set Desk Name"
-                width: parent.width * 0.40 - parent.spacing / 2
-                height: parent.height
-                onClicked: root.setDeskNameClicked()
-                contentItem: Text {
-                    text: deskNameButton.text
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-        }
-
-        Row {
-            width: parent.width
-            spacing: 16
-            height: parent.height / 6
-
-            Slider {
-                width: parent.width * 0.60 - parent.spacing / 2
-                anchors.verticalCenter: parent.verticalCenter
-            }
-
-            Button {
-                id: speakerButton
-                text: "Set Speaker Volume"
-                width: parent.width * 0.40 - parent.spacing / 2
-                height: parent.height
-                onClicked: root.speakerClicked()
-                contentItem: Text {
-                    text: speakerButton.text
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
+                    MouseArea {
+                        id: speakerButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.speakerClicked()
+                    }
                 }
             }
         }

@@ -22,29 +22,29 @@ class DeskBackend(QObject):
     @Slot(bool)
     def setCameraOnline(self, online: bool) -> None:
         print(f"[backend] camera online -> {online}")
-        # TODO: tell gesture_recognition.py's process to start/stop capture
+        # Need to tell gesture recognition process to start/stop capture
         self.cameraStatusChanged.emit(online)
 
     @Slot(bool)
     def setMicOnline(self, online: bool) -> None:
         print(f"[backend] mic online -> {online}")
-        # TODO: tell voice_recognition.py to start/stop listening
+        # Need to tell voice recognition to start/stop listening
         self.micStatusChanged.emit(online)
-
-    @Slot()
-    def emergencyStop(self) -> None:
-        print("[backend] EMERGENCY STOP triggered")
-        # TODO: send stop command to all motors immediately
 
     @Slot(str)
     def presetSelected(self, name: str) -> None:
         print(f"[backend] preset selected -> {name}")
-        # TODO: recall the saved desk height/position for this preset
+        # Need to recall the saved desk height/position for this preset
 
     @Slot(float)
     def setTargetMonitorHeight(self, height_inches: float) -> None:
         print(f"[backend] set monitor height -> {height_inches} in")
-        # TODO: send this value to the monitor's motor controller
+        # Need to send this value to the monitor's motor controller
+
+    @Slot()
+    def emergencyStop(self) -> None:
+        print("[backend] EMERGENCY STOP triggered")
+        # Need to send stop command to all motors
 
 
 def main() -> int:

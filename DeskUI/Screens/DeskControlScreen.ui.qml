@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 // Constants.qml lives one folder up (in the project root).
 import "../"
 // PlatformsPanel, VoiceGesturePanel, PresetsPanel, SettingsPanel live
@@ -34,7 +35,7 @@ Rectangle {
         Rectangle {
             id: header
             width: parent.width
-            height: 76
+            height: 60
             color: Constants.barBackgroundColor
 
             Rectangle {
@@ -109,11 +110,11 @@ Rectangle {
             id: contentRow
             width: parent.width
             height: parent.height - header.height - footer.height
-            spacing: 24
-            leftPadding: 24
-            rightPadding: 24
-            topPadding: 24
-            bottomPadding: 24
+            spacing: 16
+            leftPadding: 16
+            rightPadding: 16
+            topPadding: 16
+            bottomPadding: 16
 
             Column {
                 id: columnGuide
@@ -122,8 +123,8 @@ Rectangle {
                 height: contentRow.height - contentRow.topPadding - contentRow.bottomPadding
                 spacing: 20
 
-                PlatformsPanel {
-                    id: platformsPanelItem
+                VoiceGesturePanel {
+                    id: voiceGesturePanelItem
                     width: parent.width
                     height: parent.height * 0.54
                 }
@@ -131,12 +132,12 @@ Rectangle {
                 StatusPanel {
                     id: statusPanelItem
                     width: parent.width
-                    height: parent.height - platformsPanelItem.height - parent.spacing
+                    height: parent.height - voiceGesturePanelItem.height - parent.spacing
                 }
             }
 
-            VoiceGesturePanel {
-                id: voiceGesturePanelItem
+            PlatformsPanel {
+                id: platformsPanelItem
                 width: columnGuide.width
                 height: columnGuide.height
             }
@@ -149,7 +150,7 @@ Rectangle {
                 PresetsPanel {
                     id: presetsPanelItem
                     width: parent.width
-                    height: parent.height * 0.49
+                    height: parent.height * 0.54
                 }
                 SettingsPanel {
                     id: settingsPanelItem
@@ -163,7 +164,7 @@ Rectangle {
         Rectangle {
             id: footer
             width: parent.width
-            height: 50
+            height: 48
             color: Constants.barBackgroundColor
 
             Rectangle {
@@ -197,6 +198,31 @@ Rectangle {
                         color: Constants.onlineColor
                         anchors.verticalCenter: parent.verticalCenter
                     }
+                }
+            }
+            
+
+            Button {
+                id: emergencyStopButton
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.bottom: parent.bottom
+                anchors.margins: 10
+                onClicked: root.emergencyStopClicked()
+
+                contentItem: Text {
+                    text: " Emergency Stop "
+                    color: Constants.textPrimaryColor
+                    font.pixelSize: 13
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: Constants.buttonRadius
+                    // Emergency stop stays this exact red no matter what theme
+                    // the rest of the app uses.
+                    color: Constants.dangerColor
                 }
             }
         }

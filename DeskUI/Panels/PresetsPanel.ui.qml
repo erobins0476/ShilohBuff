@@ -25,7 +25,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 24
+        anchors.margins: 20
         height: 32
 
         Text {
@@ -42,25 +42,37 @@ Rectangle {
             height: 4
         }
 
-        Button {
+        Rectangle {
             id: modifyPresetsButton
-            text: "⋮"
             width: 20
             height: 32
+            radius: 100
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            onClicked: root.modifyPresetsClicked()
-            contentItem: Text {
-                text: modifyPresetsButton.text
-                color: Constants.textPrimaryColor
-                font.pixelSize: 32
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+            color: modifyPresetsButtonMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
+
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.leftMargin: 12
+                spacing: 2
+
+                Text {
+                    text: "⋮"
+                    color: Constants.textPrimaryColor
+                    font.pixelSize: 32
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
-            background: Rectangle {
-                radius: Constants.buttonRadius
-                color: Constants.cardBackgroundColor
+
+            MouseArea {
+                id: modifyPresetsButtonMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.modifyPresetsClicked()
             }
         }
     }
@@ -77,17 +89,15 @@ Rectangle {
         spacing: 8
         model: presetListModel
 
-        ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AlwaysOn
-        }
-
         delegate: Rectangle {
             width: presetsListView.width
-            height: 54
+            height: Constants.buttonHeight + 8
             radius: Constants.buttonRadius
-            color: Constants.cardBackgroundColor
             border.color: Constants.cardBorderColor
             border.width: 1
+            color: presetItemMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -103,21 +113,46 @@ Rectangle {
             }
 
             MouseArea {
+                id: presetItemMouseArea
                 anchors.fill: parent
+                hoverEnabled: true
                 onClicked: root.onPresetActivated()
             }
         }
-    }
 
-    // actionType is "" for a real, saved preset. Any other value marks
-    // the row as an action row instead of an applyable preset — the
-    // delegate above and the MouseArea handler both branch on it.
+        Rectangle {
+            anchors.left: presetsListView.left
+            anchors.right: presetsListView.right
+            anchors.bottom: presetsListView.bottom
+
+            height: 30
+
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.0
+                    color: Qt.rgba(
+                        Constants.cardBackgroundColor.r,
+                        Constants.cardBackgroundColor.g,
+                        Constants.cardBackgroundColor.b,
+                        0
+                    )
+                }
+
+                GradientStop {
+                    position: 1.0
+                    color: Constants.cardBackgroundColor
+                }
+            }
+        }
+    }
+    
     ListModel {
         id: presetListModel
-        ListElement { name: "Active Monitor & Printer"; monitorValue: 12; printerValue: 12 }
-        ListElement { name: "Active Monitor"; monitorValue: 12; printerValue: 0 }
-        ListElement { name: "Active Printer"; monitorValue: 0; printerValue: 12 }
-        ListElement { name: "Clear Desk"; monitorValue: 0; printerValue: 0 }
-        ListElement { name: "+ Add Preset"; monitorValue: 0;   printerValue: 0 }
+        ListElement { name: "Reveal All Compartments"; monitorValue: 12; printerValue: 12; shelfValue: 12 }
+        ListElement { name: "Active Monitor & Printer"; monitorValue: 12; printerValue: 12; shelfValue: 0 }
+        ListElement { name: "Active Monitor"; monitorValue: 12; printerValue: 0; shelfValue: 0 }
+        ListElement { name: "Active Printer"; monitorValue: 0; printerValue: 12; shelfValue: 0 }
+        ListElement { name: "Active Shelves"; monitorValue: 0; printerValue: 0; shelfValue: 12 }
+        ListElement { name: "Clear Desk"; monitorValue: 0; printerValue: 0; shelfValue: 0 }
     }
 }
