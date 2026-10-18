@@ -35,6 +35,16 @@ DeskControlScreen {
             form.platformsPanel.printerStateText = "Raised  " + inches + "\""
             // TODO: send this value to the printer platform's motor controller.
         }
+        
+        function onSetTargetShelfHeightClicked(heightInches) {
+            console.log("Set Target Shelf Height clicked:", heightInches, "inches")
+            var inches = parseFloat(heightInches)
+            if (isNaN(inches)) return
+
+            form.platformsPanel.shelfValue = Math.max(0, Math.min(12, inches))
+            form.platformsPanel.shelfStateText = "Raised  " + inches + "\""
+            // TODO: send this value to the shelf platform's motor controller.
+        }
     }
 
     // --- Status panel (Camera/Mic toggles + Emergency Stop) ---
@@ -97,11 +107,12 @@ DeskControlScreen {
         function onModifyPresetsClicked() {
             console.log("Modify Presets clicked")
         }
-        function onPresetActivated(index, monitorHeight, printerHeight) {
+        function onPresetActivated(index, monitorHeight, printerHeight, shelfHeight) {
             // Tapping a saved preset in the scrollable list applies its
             // heights straight to both platforms.
             applyMonitorHeight(monitorHeight)
             applyPrinterHeight(printerHeight)
+            applyShelfHeight(shelfHeight)
         }
     }
 
