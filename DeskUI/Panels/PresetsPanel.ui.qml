@@ -48,24 +48,20 @@ Rectangle {
             height: 32
             radius: 100
             anchors.right: parent.right
+
             color: modifyPresetsButtonMouseArea.containsMouse
                 ? Constants.cardBorderColor
                 : Constants.cardBackgroundColor
 
-            Column {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.leftMargin: 12
-                spacing: 2
+            Text {
+                text: "⋮"
+                color: Constants.textPrimaryColor
+                font.pixelSize: 24
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
 
-                Text {
-                    text: "⋮"
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 32
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+                anchors.centerIn: parent
             }
 
             MouseArea {

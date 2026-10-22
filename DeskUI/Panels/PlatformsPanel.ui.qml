@@ -29,7 +29,7 @@ Rectangle {
     Column {
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 6
+        spacing: 4
 
         Text {
             text: "Platforms"
@@ -38,29 +38,28 @@ Rectangle {
             color: Constants.textPrimaryColor
         }
 
-        Item {
-            width: 1
-            height: 8
-        }
         
         Row {
+            topPadding: 24
             leftPadding: 8
+            bottomPadding: 8
             Text {
-                text: "3D Monitor Height - "
+                text: "Monitor Height - "
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: root.monitorStateText
+                text: root.monitorValue
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
         }
 
-        Item {
-            width: 1
-            height: 12
-        }
 
         Rectangle {
             id: monitorHeightBar
@@ -79,130 +78,44 @@ Rectangle {
             }
         }
 
-        Item {
-            width: 1
-            height: 12
-        }
+        HeightRuler {
+            id: monitorHeightRuler
 
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            width: parent.width - 24
-            spacing: 8
+            width: parent.width
+            height: 80
 
-            TextField {
-                leftPadding: 8
-                id: targetMonitorHeightField
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                placeholderText: "Inches"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 14
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 12
-                    decimals: 2
-                }
+            minHeight: 0
+            maxHeight: 12
+            step: 1
 
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
+            value: root.monitorValue
+
+            onValueChanged: {
+                if (root.monitorValue !== value)
+                    root.monitorValue = value
             }
-
-            Rectangle {
-                id: setMonitorHeightButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: setMonitorHeightButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Set Height"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: setMonitorHeightButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetMonitorHeightClicked(targetMonitorHeightField.text)
-                }
-            }
-
-            Rectangle {
-                id: retractMonitorButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: retractMonitorButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Retract"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: retractMonitorButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetMonitorHeightClicked(0)
-                }
-            }
-        }
-
-        Item {
-            width: 1
-            height: 36
         }
 
         Row {
             leftPadding: 8
+            bottomPadding: 8
             Text {
                 text: "3D Printer Height - "
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: root.printerStateText
+                text: root.printerValue
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
         }
 
-        Item {
-            width: 1
-            height: 12
-        }
 
         Rectangle {
             id: printerHeightBar
@@ -221,110 +134,21 @@ Rectangle {
             }
         }
         
-        Item {
-            width: 1
-            height: 12
-        }
+        HeightRuler {
+            id: printerHeightRuler
 
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            width: parent.width - 24
-            spacing: 8
+            width: parent.width
+            height: 80
 
-            TextField {
-                id: targetPrinterHeightField
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                anchors.verticalCenter: parent.verticalCenter
-                placeholderText: "Inches"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 14
-                validator: DoubleValidator {
-                    bottom: 1
-                    top: 12
-                    decimals: 2
-                }
+            minHeight: 0
+            maxHeight: 12
 
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
+            value: root.printerValue
+
+            onValueChanged: {
+                if (root.printerValue !== value)
+                    root.printerValue = value
             }
-
-            Rectangle {
-                id: setPrinterHeightButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: setPrinterHeightButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Set Height"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: setPrinterHeightButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetPrinterHeightClicked(targetPrinterHeightField.text)
-                }
-            }
-
-            Rectangle {
-                id: retractPrinterButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: retractPrinterButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Retract"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: retractPrinterButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetPrinterHeightClicked(0)
-                }
-            }
-        }
-
-        Item {
-            width: 1
-            height: 36
         }
         
         Row {
@@ -335,17 +159,17 @@ Rectangle {
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: root.shelfStateText
+                text: root.shelfValue
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
         }
-
-        Item {
-            width: 1
-            height: 12
-        }
-
+                
         Rectangle {
             id: shelfHeightBar
             anchors.rightMargin: 8
@@ -362,104 +186,22 @@ Rectangle {
                 color: Constants.primaryColor
             }
         }
+        
+        HeightRuler {
+            id: shelfHeightRuler
 
-        Item {
-            width: 1
-            height: 12
-        }
+            width: parent.width
+            height: 80
 
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            width: parent.width - 24
-            spacing: 8
+            minHeight: 0
+            maxHeight: 12
+            step: 1
 
-            TextField {
-                id: targetShelfHeightField
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                placeholderText: "Inches"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 14
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 12
-                    decimals: 2
-                }
+            value: root.shelfValue
 
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-
-            Rectangle {
-                id: setShelfHeightButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: setShelfHeightButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Set Height"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: setShelfHeightButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetShelfHeightClicked(targetShelfHeightField.text)
-                }
-            }
-
-            Rectangle {
-                id: retractShelfButton
-                width: parent.width / 3 - parent.spacing / 3
-                height: Constants.buttonHeight
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: retractShelfButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Retract"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                    }
-                }
-
-                MouseArea {
-                    id: retractShelfButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.setTargetShelfHeightClicked(0)
-                }
+            onValueChanged: {
+                if (root.shelfValue !== value)
+                    root.shelfValue = value
             }
         }
     }

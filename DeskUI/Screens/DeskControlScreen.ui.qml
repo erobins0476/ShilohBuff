@@ -48,8 +48,8 @@ Rectangle {
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 28
-                spacing: 14
+                anchors.leftMargin: 14
+                spacing: 12
 
                 Rectangle {
                     width: 40
@@ -91,16 +91,39 @@ Rectangle {
             Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.rightMargin: 28
+                padding: 8
                 spacing: 40
 
-                Text {
-                    text: root.timeText
-                    font.pixelSize: 20
-                    font.bold: true
-                    font.family: Constants.font.family
-                    color: Constants.textPrimaryColor
-                    anchors.verticalCenter: parent.verticalCenter
+                Rectangle {
+                    id: closeAppButton
+                    width: 36
+                    height: 36
+                    radius: 100
+                    color: closeAppButtonMouseArea.containsMouse
+                        ? Constants.cardBackgroundColor
+                        : Constants.barBackgroundColor
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 2
+
+                        Text {
+                            text: "×"
+                            color: Constants.textPrimaryColor
+                            font.pixelSize: 32
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: closeAppButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: Qt.quit()
+                    }
                 }
             }
         }
@@ -110,23 +133,23 @@ Rectangle {
             id: contentRow
             width: parent.width
             height: parent.height - header.height - footer.height
-            spacing: 16
-            leftPadding: 16
-            rightPadding: 16
-            topPadding: 16
-            bottomPadding: 16
+            spacing: 12
+            leftPadding: 12
+            rightPadding: 12
+            topPadding: 12
+            bottomPadding: 12
 
             Column {
                 id: columnGuide
                 width: (contentRow.width - contentRow.leftPadding
                         - contentRow.rightPadding - contentRow.spacing * 2) / 3
                 height: contentRow.height - contentRow.topPadding - contentRow.bottomPadding
-                spacing: 20
+                spacing: 12
 
                 VoiceGesturePanel {
                     id: voiceGesturePanelItem
                     width: parent.width
-                    height: parent.height * 0.54
+                    height: parent.height * 0.64
                 }
 
                 StatusPanel {
@@ -145,7 +168,7 @@ Rectangle {
             Column {
                 width: columnGuide.width
                 height: columnGuide.height
-                spacing: 20
+                spacing: 12
 
                 PresetsPanel {
                     id: presetsPanelItem
@@ -200,11 +223,11 @@ Rectangle {
                     }
                 }
             }
-            
+
 
             Button {
                 id: emergencyStopButton
-                anchors.right: parent.right
+                anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.bottom: parent.bottom
                 anchors.margins: 10
@@ -224,6 +247,16 @@ Rectangle {
                     // the rest of the app uses.
                     color: Constants.dangerColor
                 }
+            }
+
+            Text {
+                text: root.timeText
+                font.pixelSize: 15
+                font.family: Constants.font.family
+                color: Constants.textPrimaryColor
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: 28
             }
         }
     }

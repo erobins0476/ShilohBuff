@@ -145,12 +145,7 @@ Rectangle {
                     placeholderTextColor: Constants.textMutedColor
                     horizontalAlignment: Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: 14
-                    validator: DoubleValidator {
-                        bottom: 0
-                        top: 23
-                        decimals: 0
-                    }
+                    font.pixelSize: 12
 
                     background: Rectangle {
                         radius: Constants.buttonRadius
@@ -181,7 +176,7 @@ Rectangle {
                         Text {
                             text: "Set Desk Name"
                             color: Constants.textPrimaryColor
-                            font.pixelSize: 14
+                            font.pixelSize: 12
                         }
                     }
 
@@ -195,14 +190,14 @@ Rectangle {
             }
 
             Row {
-                width: parent.width - parent.spacing - 8
+                width: parent.width - parent.spacing - volumeIcon.width
                 spacing: 8
                 height: parent.height / 4 - parent.spacing / 4
 
                 Item {
                     id: volumeSlider
 
-                    width: parent.width * 0.60 - parent.spacing / 2
+                    width: parent.width - parent.spacing - 8
                     height: Constants.buttonHeight
                     anchors.verticalCenter: parent.verticalCenter
 
@@ -233,7 +228,7 @@ Rectangle {
 
                         width: 18
                         height: 18
-                        radius: Constants.buttonRadius
+                        radius: Constants.buttonRadius * 2
 
                         x: (volumeSlider.value - volumeSlider.from)
                         / (volumeSlider.to - volumeSlider.from)
@@ -292,36 +287,12 @@ Rectangle {
                     }
                 }
 
-                Rectangle {
-                    id: speakerButton
-                    width: parent.width * 0.40 - parent.spacing / 2
-                    height: parent.height
-                    radius: Constants.buttonRadius
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                    color: speakerButtonMouseArea.containsMouse
-                        ? Constants.cardBorderColor
-                        : Constants.cardBackgroundColor
-
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.leftMargin: 12
-                        spacing: 2
-
-                        Text {
-                            text: "Set Volume"
-                            color: Constants.textPrimaryColor
-                            font.pixelSize: 14
-                        }
-                    }
-
-                    MouseArea {
-                        id: speakerButtonMouseArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.speakerClicked()
-                    }
+                Text {
+                    id: volumeIcon
+                    text: " 🕪 "
+                    font.pixelSize: 15
+                    color: Constants.textPrimaryColor
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
         }

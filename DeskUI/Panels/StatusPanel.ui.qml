@@ -22,50 +22,9 @@ Rectangle {
         spacing: 6
 
         Text {
-            text: "Status"
-            font.pixelSize: 20
-            font.bold: true
+            text: "Status>>"
+            font.pixelSize: 15
             color: Constants.textPrimaryColor
-        }
-
-        Row {
-            height: parent.height / 7
-            spacing: 16
-            leftPadding: 13
-            width: parent.width
-
-            Text {
-                text: "Active Preset: Active Monitor"
-                font.pixelSize: 15
-                color: Constants.textPrimaryColor
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-
-        Row {
-            anchors.right: parent.right
-            anchors.left: parent.left
-            height: parent.height - 68
-
-            Rectangle {
-                radius: Constants.buttonRadius
-                color: Constants.cardBackgroundColor
-                border.color: Constants.cardBorderColor
-                anchors.fill: parent
-                border.width: 1
-
-                Column {
-                    id: listeningColumn
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    Text {
-                        text: "Console> "
-                        font.pixelSize: 15
-                        color: Constants.textPrimaryColor
-                    }
-                }
-            }
         }
     }
 }
