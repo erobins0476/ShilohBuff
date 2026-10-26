@@ -11,8 +11,6 @@ import "Screens"
 // (e.g. show ClockScreen as a screensaver, then DeskControlScreen).
 Item {
     id: mainRoot
-    width: Constants.width
-    height: Constants.height
 
     StackView {
         id: stackView
