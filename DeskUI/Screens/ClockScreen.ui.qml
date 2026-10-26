@@ -16,7 +16,7 @@ Rectangle {
     Text {
         id: clockText
         anchors.centerIn: parent
-        font.pixelSize: 48
+        font.pixelSize: 500
         font.family: Constants.font.family
         color: Constants.textPrimaryColor
         text: "00:00:00"
