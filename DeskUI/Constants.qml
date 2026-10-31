@@ -9,8 +9,6 @@ import QtQuick
 // Backgrounds, Text, Accent & Interactive, and two Status groups
 // (platform height bar, and system states).
 QtObject {
-    readonly property int width: 1500
-    readonly property int height: 900
 
     // ---- Backgrounds ----
     readonly property color pageBackgroundColor: "#111111"   // Page background
