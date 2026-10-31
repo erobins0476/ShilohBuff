@@ -14,6 +14,14 @@ Distance/angle robustness comes from two changes:
  
 Every gesture is just a pattern of which fingers are extended:
     [thumb, index, middle, ring, pinky]
+ 
+TWO HANDS:
+  - One hand in view  -> single-hand GESTURES work exactly as before.
+  - Two hands in view -> each hand is classified on its own, then the pair
+    (left_name, right_name) is looked up in TWO_HAND_GESTURES.
+    If the pair isn't listed, nothing fires (prevents accidental triggers).
+  The trigger state machine is unchanged: a two-hand gesture is just another
+  name passed to on_trigger().
 """
  
 import cv2
@@ -29,7 +37,7 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
  
 IS_WINDOWS = platform.system() == "Windows"
-CAMERA_INDEX = 1 if IS_WINDOWS else 0      # USB cam: usually 1 on a laptop, 0 on Jetson
+CAMERA_INDEX = 0 if IS_WINDOWS else 0      # USB cam: usually 1 on a laptop, 0 on Jetson
 CAMERA_BACKEND = cv2.CAP_DSHOW if IS_WINDOWS else cv2.CAP_V4L2
 HEADLESS = not IS_WINDOWS and not os.environ.get("DISPLAY")  # no window over SSH
  
@@ -49,6 +57,10 @@ DEBUG_PRINT = True           # print bends each frame for tuning
 HOLD_SECONDS = 1.0           # how long a gesture must be held to trigger
 TIMEOUT_SECONDS = 3.0        # give up if nothing triggers within this window
 RELEASE_SECONDS = 0.3        # gesture must be gone this long before re-arming
+ 
+# Two-hand settings
+NUM_HANDS = 2
+MIRRORED_VIEW = False        # set True if you cv2.flip(frame, 1) before detection
 # ----------------------------------------------------
  
 # Joint chains: (MCP, PIP, DIP, TIP)
@@ -74,6 +86,20 @@ GESTURES = {
     "One":       [0, 1, 0, 0, 0],
     "Wreck 'Em": [1, 1, 0, 0, 0],
     "Fist Bump": [0, 0, 0, 0 ,0],
+    "Middle":    [0, 0, 1, 0, 0],
+    "Ring":      [0, 0, 0, 1, 0],
+    "Pinky":     [0, 0, 0, 0, 1],
+    'Bird':      [1, 0, 1, 0, 0]
+ 
+}
+ 
+# Every combination of single-hand gestures (15 x 15 = 225 pairs).
+# (person's LEFT hand gesture, person's RIGHT hand gesture) -> combined name
+# These names are ALSO part of the contract with voice_actions.py.
+TWO_HAND_GESTURES = { 
+    (left, right): f"{left} + {right}"
+    for left in GESTURES
+    for right in GESTURES
 }
  
 HAND_CONNECTIONS = [
@@ -135,6 +161,27 @@ def classify(states):
         if states == pattern:
             return name
     return None
+ 
+ 
+def order_hands(hand_a, hand_b):
+    """
+    Given two (wrist_x, gesture_name) tuples, return (left_name, right_name)
+    from the PERSON's point of view.
+ 
+    Uses screen position instead of MediaPipe's handedness label, because
+    handedness is often wrong when hands are close or the image isn't mirrored.
+    Unmirrored camera: the person's right hand appears on the LEFT of the image.
+    """
+    on_screen_left, on_screen_right = sorted([hand_a, hand_b], key=lambda h: h[0])
+    if MIRRORED_VIEW:
+        return on_screen_left[1], on_screen_right[1]
+    return on_screen_right[1], on_screen_left[1]
+ 
+ 
+def classify_two(left_name, right_name):
+    if left_name is None or right_name is None:
+        return None
+    return TWO_HAND_GESTURES.get((left_name, right_name))
 # -------------------------------------------------
  
  
@@ -152,6 +199,15 @@ def draw_landmarks(frame, landmark_list):
         cv2.line(frame, pts[a], pts[b], (0, 255, 0), 2)
     for p in pts:
         cv2.circle(frame, p, 4, (0, 0, 255), -1)
+ 
+ 
+def draw_hand_label(frame, landmark_list, text):
+    """Small per-hand label just below the wrist."""
+    h, w, _ = frame.shape
+    x = int(landmark_list[0].x * w)
+    y = min(int(landmark_list[0].y * h) + 25, h - 10)
+    cv2.putText(frame, text, (max(x - 40, 0), y),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
  
  
 def run(on_trigger):
@@ -185,7 +241,7 @@ def run(on_trigger):
     options = vision.HandLandmarkerOptions(
         base_options=mp_python.BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=vision.RunningMode.VIDEO,
-        num_hands=1,
+        num_hands=NUM_HANDS,
         min_hand_detection_confidence=0.5,
         min_hand_presence_confidence=0.5,
         min_tracking_confidence=0.5,
@@ -209,26 +265,39 @@ def run(on_trigger):
             results = hands.detect_for_video(mp_image, timestamp_ms)
             now = time.monotonic()
  
-            gesture = None
+            # ---------- Classify every visible hand on its own ----------
+            seen = []  # list of (wrist_x, gesture_name)
             if results.hand_landmarks:
-                for screen_lm, world_lm in zip(results.hand_landmarks,
-                                               results.hand_world_landmarks):
+                for i, (screen_lm, world_lm) in enumerate(
+                        zip(results.hand_landmarks, results.hand_world_landmarks)):
                     draw_landmarks(frame, screen_lm)          # draw with 2D
                     states, dbg = finger_states(world_lm)     # measure with 3D
+                    name = classify(states)
+                    seen.append((screen_lm[0].x, name))
+                    draw_hand_label(frame, screen_lm, name or "?")
  
                     if DEBUG_PRINT:
-                        print(f"States {states} | Bends  T:{dbg['thumb_bend']:.0f} "
+                        print(f"Hand {i} States {states} | Bends  T:{dbg['thumb_bend']:.0f} "
                               f"I:{dbg['index']:.0f} M:{dbg['middle']:.0f} "
                               f"R:{dbg['ring']:.0f} P:{dbg['pinky']:.0f} "
                               f"| Thumb reach {dbg['thumb_reach']:.2f}")
  
-                    gesture = classify(states)
-                    if gesture:
-                        color = (0, 0, 225) if gesture == "Wreck 'Em" else (255, 0, 0)
-                        cv2.putText(frame, gesture, (10, 200),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
+            # ---------- Combine into ONE gesture name for the state machine ----------
+            gesture = None
+            if len(seen) == 1:
+                gesture = seen[0][1]                       # single-hand, as before
+            elif len(seen) == 2:
+                left_name, right_name = order_hands(seen[0], seen[1])
+                gesture = classify_two(left_name, right_name)
+                if DEBUG_PRINT:
+                    print(f"Pair  L:{left_name}  R:{right_name}  -> {gesture}")
  
-            # ---------------- Trigger state machine ----------------
+            if gesture:
+                color = (0, 0, 225) if "Wreck 'Em" in gesture else (255, 0, 0)
+                cv2.putText(frame, gesture, (10, 200),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
+ 
+            # ---------------- Trigger state machine (unchanged) ----------------
             if busy.is_set():
                 # 1. An action is running: ignore all gestures until it finishes
                 status, status_color = "Running action...", (0, 165, 255)
@@ -270,6 +339,8 @@ def run(on_trigger):
  
             cv2.putText(frame, status, (10, 70),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, status_color, 2)
+            cv2.putText(frame, f"Hands: {len(seen)}", (10, 110),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
  
             curr_time = time.time()
             fps = 1.0 / (curr_time - prev_time) if curr_time > prev_time else 0
@@ -292,3 +363,4 @@ def run(on_trigger):
 if __name__ == "__main__":
     # Run gesture recognition alone (no voice): just print what fires.
     run(on_trigger=lambda name: print(f"[no voice] {name}"))
+ 
