@@ -29,7 +29,7 @@ from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
  
 IS_WINDOWS = platform.system() == "Windows"
-CAMERA_INDEX = 1 if IS_WINDOWS else 0      # USB cam: usually 1 on a laptop, 0 on Jetson
+CAMERA_INDEX = 0      # USB cam: usually 1 on a laptop, 0s on Jetson
 CAMERA_BACKEND = cv2.CAP_DSHOW if IS_WINDOWS else cv2.CAP_V4L2
 HEADLESS = not IS_WINDOWS and not os.environ.get("DISPLAY")  # no window over SSH
  
@@ -154,7 +154,7 @@ def draw_landmarks(frame, landmark_list):
         cv2.circle(frame, p, 4, (0, 0, 255), -1)
  
  
-def run(on_trigger):
+def run(on_trigger, stop_event=None):
     """Run the camera loop. Calls on_trigger(gesture_name) when a gesture fires."""
     # Detection state
     candidate = None         # gesture currently being held
@@ -197,7 +197,7 @@ def run(on_trigger):
     print("Press 'q' to quit.")
  
     try:
-        while True:
+        while not (stop_event and stop_event.is_set()):
             ret, frame = camera.read()
             if not ret:
                 print("Error: Failed to capture frame.")
@@ -290,5 +290,4 @@ def run(on_trigger):
  
  
 if __name__ == "__main__":
-    # Run gesture recognition alone (no voice): just print what fires.
     run(on_trigger=lambda name: print(f"[no voice] {name}"))

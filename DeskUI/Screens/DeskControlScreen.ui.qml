@@ -13,8 +13,6 @@ import "../Panels"
 // (e.g. root.platformsPanel.emergencyStopClicked).
 Rectangle {
     id: root
-    width: Constants.width
-    height: Constants.height
     color: Constants.pageBackgroundColor
 
     property string appTitle: "Gideon's Desk"
@@ -73,7 +71,6 @@ Rectangle {
                         text: root.appTitle
                         font.pixelSize: 20
                         font.bold: true
-                        font.family: Constants.font.family
                         color: Constants.textPrimaryColor
                     }
                 }
@@ -82,7 +79,6 @@ Rectangle {
             Text {
                 text: root.dateText
                 font.pixelSize: 16
-                font.family: Constants.font.family
                 color: Constants.textPrimaryColor
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -109,12 +105,12 @@ Rectangle {
                         spacing: 2
 
                         Text {
+                            anchors.centerIn: parent
+                            anchors.verticalCenterOffset: -3
                             text: "×"
                             color: Constants.textPrimaryColor
                             font.pixelSize: 32
                             font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                         }
                     }
 

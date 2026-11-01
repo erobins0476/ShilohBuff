@@ -55,16 +55,6 @@ DeskControlScreen {
             console.log("EMERGENCY STOP triggered")
             // TODO: send stop command to all motors immediately.
         }
-
-        function onCameraToggled(online) {
-            console.log("Camera toggled — now online:", online)
-            // TODO: actually enable/disable the camera hardware here.
-        }
-
-        function onMicToggled(online) {
-            console.log("Microphone toggled — now online:", online)
-            // TODO: actually enable/disable the microphone hardware here.
-        }
     }
 
     // --- Voice & Gesture panel ---
@@ -119,15 +109,16 @@ DeskControlScreen {
     // --- Settings panel ---
     Connections {
         target: form.settingsPanel
-
-        function onSetDateTimeClicked() {
-            console.log("Set Date/Time clicked")
+        
+        function onCameraToggled(online) {
+            backend.setCameraOnline(online)
+        }
+        function onMicToggled(online) {
+            console.log("Microphone toggled — now online:", online)
+            // TODO: actually enable/disable the microphone hardware here.
         }
         function onSetDeskNameClicked() {
             console.log("Set Desk Name clicked")
-        }
-        function onCameraMicToggleClicked() {
-            console.log("Camera/Mic Toggle clicked")
         }
         function onSpeakerClicked() {
             console.log("Set Speaker Volume clicked")

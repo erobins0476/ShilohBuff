@@ -33,11 +33,6 @@ Rectangle {
             color: Constants.textPrimaryColor
         }
 
-        Item {
-            width: 1
-            height: 1
-        }
-
         // Listening indicator card-within-a-card
         Rectangle {
             width: parent.width
@@ -240,7 +235,7 @@ Rectangle {
                     spacing: 2
 
                     Text {
-                        text: "Customize Computer Assistant"
+                        text: "Customize            Assistant"
                         color: Constants.textPrimaryColor
                         font.pixelSize: 14
                         width: 150

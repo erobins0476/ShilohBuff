@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 // Constants.qml lives one folder up (in the project root).
 import "../"
 
@@ -10,9 +11,9 @@ Rectangle {
     border.color: Constants.cardBorderColor
     border.width: 2
 
-    signal setDateTimeClicked
+    signal cameraToggled(bool online)
+    signal micToggled(bool online)
     signal setDeskNameClicked
-    signal cameraMicToggleClicked
     signal speakerClicked
     signal openSettingsClicked
 
@@ -39,23 +40,24 @@ Rectangle {
             leftPadding: 8
             spacing: 8
 
-            Row {
+            RowLayout {
                 height: parent.height / 4 - parent.spacing / 4
                 spacing: 16
-                width: parent.width
+                width: parent.width - parent.leftPadding
 
                 Text {
                     text: cameraToggle.checked ? "Camera Status: Online" : "Camera Status: Offline"
                     font.pixelSize: 15
+                    Layout.fillWidth: true
                     color: Constants.textPrimaryColor
-                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Switch {
                     id: cameraToggle
                     checked: false
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
+                    padding: 0
+                    Layout.alignment: Qt.AlignVCenter
 
                     indicator: Rectangle {
                         implicitWidth: 60
@@ -81,27 +83,28 @@ Rectangle {
                             }
                         }
                     }
-                    onToggled: root.cameraToggled(!checked)
+                    onToggled: root.cameraToggled(checked)
                 }
             }
 
-            Row {
+            RowLayout {
                 height: parent.height / 4 - parent.spacing / 4
                 spacing: 16
-                width: parent.width
+                width: parent.width - parent.leftPadding
 
                 Text {
                     text: micToggle.checked ? "Microphone Status: Online" : "Microphone Status: Offline"
                     font.pixelSize: 15
+                    Layout.fillWidth: true
                     color: Constants.textPrimaryColor
-                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Switch {
                     id: micToggle   
                     checked: false
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
+                    Layout.alignment: Qt.AlignVCenter
+                    padding: 0
 
                     indicator: Rectangle {
                         implicitWidth: 60
@@ -249,6 +252,15 @@ Rectangle {
                             }
                         }
 
+                        Text {
+                            text: Math.round(volumeSlider.value)
+                            font.pixelSize: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.horizontalCenterOffset: -1
+                            color: Constants.cardBackgroundColor
+                        }
+
                         MouseArea {
                             id: mouseArea
 
@@ -289,7 +301,7 @@ Rectangle {
 
                 Text {
                     id: volumeIcon
-                    text: " 🕪 "
+                    text: " 🔊 "
                     font.pixelSize: 15
                     color: Constants.textPrimaryColor
                     verticalAlignment: Text.AlignVCenter
