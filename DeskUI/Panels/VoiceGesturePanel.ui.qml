@@ -14,9 +14,10 @@ Rectangle {
     property string selectedPreset: "Preset 2"
 
     signal viewHistoryClicked
-    signal controlGesturesClicked
     signal voiceCommandsClicked
     signal presetSelected(string name)
+    
+    property alias consoleModel: consoleListModel
 
     Column {
         id: topContent
@@ -32,75 +33,10 @@ Rectangle {
             font.bold: true
             color: Constants.textPrimaryColor
         }
-
-        // Listening indicator card-within-a-card
-        Rectangle {
-            width: parent.width
-            height: listeningColumn.implicitHeight + 32
-            radius: Constants.buttonRadius
-            color: Constants.cardBackgroundColor
-            border.color: Constants.cardBorderColor
-            border.width: 1
-
-            Column {
-                id: listeningColumn
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 10
-
-                Row {
-                    spacing: 10
-                    Rectangle {
-                        width: 20
-                        height: 20
-                        radius: 10
-                        // Active/listening tint from the theme, instead
-                        // of a flat light color.
-                        color: Constants.activeTintColor
-                        anchors.verticalCenter: parent.verticalCenter
-                        Rectangle {
-                            width: 8
-                            height: 8
-                            radius: 4
-                            color: Constants.primaryColor
-                            anchors.centerIn: parent
-                        }
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        Text {
-                            text: "LISTENING"
-                            font.pixelSize: 13
-                            font.bold: true
-                            font.letterSpacing: 0.5
-                            color: Constants.primaryColor
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: Constants.cardBorderColor
-                }
-
-                Row {
-                    spacing: 6
-                    Text {
-                        text: "Last heard:"
-                        font.pixelSize: 14
-                        color: Constants.textPrimaryColor
-                    }
-                    Text {
-                        text: root.lastHeardText
-                        font.pixelSize: 14
-                        font.bold: true
-                        // "Heard something" is an active/listening state,
-                        // so it uses the theme's online/active green.
-                        color: Constants.onlineColor
-                    }
-                }
-            }
+ 
+        Item {
+            width: 1
+            height: 4
         }
 
         Row {
@@ -173,7 +109,7 @@ Rectangle {
                     id: gesturesButtonMouseArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.viewHistoryClicked()
+                    onClicked: form.gestureControlModal.open()
                 }
             }
         }
@@ -202,7 +138,7 @@ Rectangle {
                     Text {
                         text: "Voice Command Center"
                         color: Constants.textPrimaryColor
-                        font.pixelSize: 15
+                        font.pixelSize: 14
                         width: 125
                         wrapMode: Text.WordWrap
                         horizontalAlignment: Text.AlignHCenter
@@ -251,6 +187,82 @@ Rectangle {
                     onClicked: root.viewHistoryClicked()
                 }
             }   
+        }
+
+        Rectangle {
+            id: consoleBox 
+            width: parent.width
+            height: parent.height * 0.58
+            radius: Constants.buttonRadius
+            color: Constants.cardBackgroundColor
+            border.color: Constants.cardBorderColor
+            border.width: 1
+
+            ListView {
+                id: consoleList
+                anchors.fill: parent
+                anchors.margins: 16
+                clip: true
+                spacing: 8
+                boundsBehavior: Flickable.StopAtBounds
+                model: ListModel { id: consoleListModel }
+                onCountChanged: Qt.callLater(positionViewAtBeginning)
+
+                delegate: Text {
+                    width: consoleList.width
+                    wrapMode: Text.WordWrap
+                    textFormat: Text.RichText
+                    font.pixelSize: 14
+                    color: key === "Online"  ? Constants.onlineColor
+                        : key === "Offline" ? Constants.dangerColor
+                        : Constants.textPrimaryColor
+
+                    function esc(s) {
+                        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                    }
+                    function rx(s) {
+                        return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+                    }
+
+                    text: {
+                        var safe = esc(message)
+                        var pattern = "\\d+(?:\\.\\d+)?\""
+
+                        var highlightKey = key !== "Online" && key !== "Offline"
+                                        && key !== "None" && key !== ""
+                        if (highlightKey)
+                            pattern = rx(esc(key)) + "|" + pattern
+
+                        var span = "<span style='color:" + Constants.primaryColor + ";'>$1</span>"
+                        return safe.replace(new RegExp("(" + pattern + ")", "g"), span)
+                    }
+                }
+            }
+
+            Rectangle {
+                anchors.top: consoleList.top
+                anchors.left: consoleList.left
+                anchors.right: consoleList.right
+                height: 28
+                opacity: Math.min(1, Math.max(0, consoleList.contentY / height))
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: consoleBox.color }
+                    GradientStop { position: 1.0; color: Qt.rgba(consoleBox.color.r, consoleBox.color.g, consoleBox.color.b, 0) }
+                }
+            }
+
+            Rectangle {
+                anchors.bottom: consoleList.bottom
+                anchors.left: consoleList.left
+                anchors.right: consoleList.right
+                height: 28
+                opacity: Math.min(1, Math.max(0,
+                        (consoleList.contentHeight - consoleList.height - consoleList.contentY) / height))
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(consoleBox.color.r, consoleBox.color.g, consoleBox.color.b, 0) }
+                    GradientStop { position: 1.0; color: consoleBox.color }
+                }
+            }
         }
     }
 }

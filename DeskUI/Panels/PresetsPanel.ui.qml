@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 // Constants.qml lives one folder up (in the project root).
 import "../"
 
@@ -14,11 +13,9 @@ Rectangle {
     signal allUpClicked()
     signal addPresetClicked()
     signal modifyPresetsClicked()
-    // Fired only for real (non-action) rows — carries the saved heights
-    // straight through, so the Logic file doesn't have to look anything up.
-    signal presetActivated(int index, real monitorValue, real printerValue)
+    signal presetSelected(string name, real monitorValue, real workbenchValue, real shelfValue)
 
-    property alias presetsModel: presetListModel
+    property string selectedPreset: ""
 
     Item {
         id: headerRow
@@ -56,7 +53,7 @@ Rectangle {
             Text {
                 text: "⋮"
                 color: Constants.textPrimaryColor
-                font.pixelSize: 24
+                font.pixelSize: 32
                 font.bold: true
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -68,7 +65,7 @@ Rectangle {
                 id: modifyPresetsButtonMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.modifyPresetsClicked()
+                onClicked: form.presetsModal.open()
             }
         }
     }
@@ -83,17 +80,20 @@ Rectangle {
         anchors.topMargin: 12
         clip: true
         spacing: 8
-        model: presetListModel
+        model: controller.presets
 
         delegate: Rectangle {
+            readonly property bool isSelected: modelData.name === root.selectedPreset
             width: presetsListView.width
             height: Constants.buttonHeight + 8
             radius: Constants.buttonRadius
             border.color: Constants.cardBorderColor
             border.width: 1
-            color: presetItemMouseArea.containsMouse
-                ? Constants.cardBorderColor
-                : Constants.cardBackgroundColor
+            color: isSelected
+                ? Qt.rgba(Constants.activeTintColor.r, Constants.activeTintColor.g, Constants.activeTintColor.b, 1)
+                : (presetItemMouseArea.containsMouse
+                    ? Constants.cardBorderColor
+                    : Constants.cardBackgroundColor)
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -102,7 +102,7 @@ Rectangle {
                 spacing: 2
 
                 Text {
-                    text: name
+                    text: modelData.name
                     color: Constants.textPrimaryColor
                     font.pixelSize: 14
                 }
@@ -112,7 +112,7 @@ Rectangle {
                 id: presetItemMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.onPresetActivated()
+                onClicked: controller.setPresetSelected(modelData.name)
             }
         }
 
@@ -140,15 +140,5 @@ Rectangle {
                 }
             }
         }
-    }
-    
-    ListModel {
-        id: presetListModel
-        ListElement { name: "Reveal All Compartments"; monitorValue: 12; printerValue: 12; shelfValue: 12 }
-        ListElement { name: "Active Monitor & Printer"; monitorValue: 12; printerValue: 12; shelfValue: 0 }
-        ListElement { name: "Active Monitor"; monitorValue: 12; printerValue: 0; shelfValue: 0 }
-        ListElement { name: "Active Printer"; monitorValue: 0; printerValue: 12; shelfValue: 0 }
-        ListElement { name: "Active Shelves"; monitorValue: 0; printerValue: 0; shelfValue: 12 }
-        ListElement { name: "Clear Desk"; monitorValue: 0; printerValue: 0; shelfValue: 0 }
     }
 }

@@ -22,10 +22,14 @@ Item {
 
     property real pressX: 0
     property int pressIndex: 0
+    property real pressValue: 0
 
     implicitWidth: 320
     implicitHeight: 80
     clip: true
+
+    signal committed(real finalValue)
+    readonly property bool dragging: rulerMouseArea.pressed
 
     function setIndex(index) {
         var boundedIndex = Math.max(0, Math.min(stepCount, index))
@@ -140,27 +144,19 @@ Item {
         onPressed: function(mouse) {
             root.pressX = mouse.x
             root.pressIndex = root.selectedIndex
+            root.pressValue = root.value
         }
 
         onPositionChanged: function(mouse) {
             if (!pressed)
                 return
-
-            var movement = Math.round(
-                (root.pressX - mouse.x) / root.pixelsPerStep
-            )
-
+            var movement = Math.round((root.pressX - mouse.x) / root.pixelsPerStep)
             root.setIndex(root.pressIndex + movement)
         }
 
-        onClicked: function(mouse) {
-            if (Math.abs(mouse.x - root.pressX) < 5) {
-                var offset = Math.round(
-                    (mouse.x - root.width / 2) / root.pixelsPerStep
-                )
-
-                root.setIndex(root.pressIndex + offset)
-            }
+        onReleased: {
+            if (root.value !== root.pressValue)
+                root.committed(root.value)
         }
     }
 }

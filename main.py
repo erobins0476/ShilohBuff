@@ -1,9 +1,8 @@
-import os, sys, threading, queue, time
+import os, sys, threading, queue, time, json
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from GestureTracking import gesture_recognition
-from backend import DeskBackend
 from controller import DeskController
 
 class Service:
@@ -28,7 +27,7 @@ class GestureRecognitionService(Service):
 
     def _run(self):
         gesture_recognition.run(
-            on_trigger=lambda name: self._controller.handleDirective("gesture", name), 
+            on_trigger=self._controller.handleGesture, 
             stop_event=self._stop,
         )
 
@@ -48,7 +47,7 @@ class VoiceRecognitionService(Service):
             text = ""
             if not text:
                 continue
-            handled = self._controller.handleDirective("voice", text)
+            handled = self._controller.handleVocal("voice", text)
             if not handled:
                 self._buffer.put(text)
 
@@ -62,36 +61,41 @@ class AssistantService(Service):
         # Implement voice assistant
         print("Voice Assistant Running")
 
+def loadGestures():
+    gestures = []
+    for g in gesture_recognition.GESTURES:
+        gestures.append(g)
+    return gestures
 
 def main():
     app = QGuiApplication(sys.argv)
 
     # Controller Setup
     motors = None
-    presets = {}
-    controller = DeskController(motors, presets)
-
-    # Connect UI
-    backend = DeskBackend(controller)
-    controller.wireUI(backend)
+    gestures = loadGestures()
+    controller = DeskController(motors, gestures)
 
     # Camera Setup
     gestureRecognition = GestureRecognitionService(controller)
     #assistantTTS = AssistantService(assistant)
+    #controller.setAssistantStatus(False)
     #voiceRecognition = VoiceRecognitionService(controller, assistant.buffer, assistant)
+    #controller.setMicStatus(False)
 
-    backend.cameraStatusChanged.connect(lambda on: gestureRecognition.start() if on else gestureRecognition.stop())
-    #backend.micStatusChanged.connect(lambda on: voiceRecognition.start() if on else voiceRecognition.stop())
-    #backend.assistantStatusChanged.connect(lambda on: assistantTTS.start() if on else assistantTTS.stop())
+    controller.cameraOnline.connect(lambda on: gestureRecognition.start() if on else gestureRecognition.stop())
+    #controller.micOnline.connect(lambda on: voiceRecognition.start() if on else voiceRecognition.stop())
+    #controller.assistantOnline.connect(lambda on: assistantTTS.start() if on else assistantTTS.stop())
 
     # Shutdown
     app.aboutToQuit.connect(lambda: [gestureRecognition.stop()])
 
     # UI Setup
     engine = QQmlApplicationEngine()
-    engine.rootContext().setContextProperty("backend", backend)
+    engine.rootContext().setContextProperty("controller", controller)
     QQuickStyle.setStyle("Basic") 
     engine.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "DeskUI", "App.qml"))
+
+    controller.updateConsole("System Online", "Online")
 
     return app.exec()
 

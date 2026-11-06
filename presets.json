@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Reveal All Compartments",
+    "monitorValue": 12,
+    "shelfValue": 12,
+    "workbenchValue": 12,
+    "hand": "Right",
+    "gesture": "One"
+  },
+  {
+    "name": "Workbench & Top Shelf",
+    "monitorValue": 0,
+    "shelfValue": 4,
+    "workbenchValue": 12,
+    "hand": "Right",
+    "gesture": "Two"
+  },
+  {
+    "name": "Gaming Setup",
+    "monitorValue": 12,
+    "shelfValue": 0,
+    "workbenchValue": 0,
+    "hand": "Right",
+    "gesture": "Four"
+  },
+  {
+    "name": "Tinkering Setup",
+    "monitorValue": 10,
+    "shelfValue": 8,
+    "workbenchValue": 12,
+    "hand": "Right",
+    "gesture": "Three"
+  },
+  {
+    "name": "Soldering Setup",
+    "monitorValue": 0,
+    "shelfValue": 12,
+    "workbenchValue": 12,
+    "hand": "Right",
+    "gesture": "Five"
+  },
+  {
+    "name": "Clear Desk",
+    "monitorValue": 0,
+    "shelfValue": 0,
+    "workbenchValue": 0,
+    "hand": "Right",
+    "gesture": "Six"
+  }
+]
