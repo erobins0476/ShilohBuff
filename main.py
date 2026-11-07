@@ -69,6 +69,8 @@ def loadGestures():
 
 def main():
     app = QGuiApplication(sys.argv)
+    app.setOrganizationName("MicroProjectLab")
+    app.setApplicationName("DeskUI")
 
     # Controller Setup
     motors = None

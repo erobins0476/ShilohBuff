@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 
 DeskControlScreen {
     id: form
@@ -13,6 +14,7 @@ DeskControlScreen {
         function onConsole(text, key) {
             form.voiceGesturePanel.consoleModel.insert(0, { message: text, key: key })
         }
+
     }
     
     // Header and Footer
@@ -21,7 +23,7 @@ DeskControlScreen {
 
         function emergencyStopClicked() {
             console.log("EMERGENCY STOP triggered")
-            // TODO: send stop command to all motors immediately.
+            // To do: send stop command to all motors immediately.
         }
     }
     
@@ -34,9 +36,6 @@ DeskControlScreen {
         }
         function onVoiceCommandsClicked() {
             console.log("Voice Commands clicked")
-        }
-        function onPresetSelected(name) {
-            console.log("Preset selected:", name)
         }
     }
 
@@ -82,24 +81,13 @@ DeskControlScreen {
     Connections {
         target: form.presetsPanel
 
-        function onAddPresetClicked() {
-            // Saves whatever height the platforms are AT RIGHT NOW as a
-            // brand new row at the bottom of the scrollable list.
+        function createPresetFromCurrent() {
             form.presetsPanel.presetsModel.append({
                 name: "Preset " + (form.presetsPanel.presetsModel.count + 1),
                 monitorValue: form.platformsPanel.monitorValue,
                 workbenchValue: form.platformsPanel.workbenchValue
             })
         }
-        function onModifyPresetsClicked() {
-            console.log("Modify Presets clicked")
-        }
-
-        function createPresetFromCurrent() {
-            controller.addPreset("New Preset")
-            controller.setPresetValues("New Preset", form.platformsPanel.monitorHeight, form.platformsPanel.shelfHeight, form.platformsPanel.workbenchHeight)
-        }
-
         function onPresetSelected(name, monitorHeight, workbenchHeight, shelfHeight) {
             form.presetsPanel.selectedPreset = name
         }
@@ -117,6 +105,22 @@ DeskControlScreen {
         }
         function onOpenSettingsClicked() {
             console.log("Open Settings clicked")
+        }
+    }
+
+    Settings {
+        id: appSettings
+        category: "desk"
+        property string deskName: "Gideon's Desk"
+    }
+
+    Component.onCompleted: form.appTitle = appSettings.deskName
+
+    Connections {
+        target: form.settingsModal
+        function onSaved(name) {
+            appSettings.deskName = name
+            form.deskName = name
         }
     }
 

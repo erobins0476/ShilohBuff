@@ -101,6 +101,11 @@ class DeskController(QObject):
     def deletePreset(self, name: str):
         self._presets = [p for p in self._presets if p["name"] != name]
         self._savePresets()
+
+    @Slot()
+    def createPresetFromCurrent(self):
+        self.addPreset("New Preset")
+        self.setPresetValues("New Preset", self._monitorHeight, self._shelfHeight, self._workbenchHeight)
             
     def _loadGeneralCommands(self):
         try: 
@@ -210,6 +215,16 @@ class DeskController(QObject):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), path), "w") as f:
             json.dump(commands, f, indent=2)
 
+    @Slot()
+    def checkPresetMatch(self):
+        count = 0
+        for p in self._presets:
+            if (p["monitorValue"] == self._monitorHeight and p["shelfValue"] == self._shelfHeight and p["workbenchValue"] == self._workbenchHeight):
+                self.presetSelected.emit(p["name"])
+                count += 1
+        if (count == 0):
+            self.presetSelected.emit("None")            
+
     @Property(float, notify=monitorHeightChanged)
     def monitorHeight(self):
         return self._monitorHeight
@@ -221,6 +236,7 @@ class DeskController(QObject):
         self._monitorHeight = height
         self.monitorHeightChanged.emit()
         if not preset:
+            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Monitor Height to {height:.0f}"', "Monitor")
         # Move monitor motor
 
@@ -235,6 +251,7 @@ class DeskController(QObject):
         self._shelfHeight = height
         self.shelfHeightChanged.emit()
         if not preset:
+            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Shelf Height to {height:.0f}"', "Shelf")
         # Move shelf motor
 
@@ -249,6 +266,7 @@ class DeskController(QObject):
         self._workbenchHeight = height
         self.workbenchHeightChanged.emit()
         if not preset:
+            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Workbench Height to {height:.0f}"', "Workbench")
         # Move workbench motor
 

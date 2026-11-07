@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 // Constants.qml lives one folder up (in the project root).
 import "../"
 
@@ -35,17 +36,12 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
 
-        Item {
-            width: 1
-            height: 4
-        }
-
         Rectangle {
             id: addPresetButton
-            width: 20
+            width: 32
             height: 32
             radius: 100
-            anchors.right: parent.right
+            anchors.right: modifyPresetsButton.left
 
             color: addPresetButtonMouseArea.containsMouse
                 ? Constants.cardBorderColor
@@ -55,23 +51,39 @@ Rectangle {
                 text: "+"
                 color: Constants.textPrimaryColor
                 font.pixelSize: 32
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
                 anchors.centerIn: parent
+                anchors.verticalCenterOffset: -3
             }
 
             MouseArea {
                 id: addPresetButtonMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.createPresetFromCurrent()
+                onClicked: controller.createPresetFromCurrent()
+            }
+
+            ToolTip {
+                id: addTip
+                visible: addPresetButtonMouseArea.containsMouse
+                text: "Create Preset"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: addTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
             }
         }
 
         Rectangle {
             id: modifyPresetsButton
-            width: 20
+            width: 32
             height: 32
             radius: 100
             anchors.right: parent.right
@@ -96,6 +108,24 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 onClicked: form.presetsModal.open()
+            }
+            
+            ToolTip {
+                id: presetMenuTip
+                visible: modifyPresetsButtonMouseArea.containsMouse
+                text: "Edit Presets"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: presetMenuTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
             }
         }
     }

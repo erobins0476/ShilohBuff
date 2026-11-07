@@ -470,21 +470,21 @@ Popup {
             }
             Text {
                 text: "Monitor"
-                Layout.preferredWidth: 64
+                Layout.preferredWidth: 72
                 leftPadding: 10
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
             Text {
                 text: "Shelf"
-                Layout.preferredWidth: 64
+                Layout.preferredWidth: 48
                 leftPadding: 10
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
             Text {
                 text: "Workbench"
-                Layout.preferredWidth: 64
+                Layout.preferredWidth: 72
                 leftPadding: 10
                 font.pixelSize: 12
                 color: Constants.textMutedColor

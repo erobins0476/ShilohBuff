@@ -18,6 +18,21 @@ Popup {
     signal speakerClicked
     signal openSettingsClicked
 
+    signal saved(string deskName)
+
+    function save() {
+        var name = targetDeskName.text.trim()
+        if (name !== "")
+            root.saved(name)
+        root.close()
+    }
+
+    onAboutToShow: {
+        var v = controller.systemVolume()
+        if (v >= 0)
+            volumeSlider.value = v
+    }
+
     Overlay.modal: Rectangle { color: "#99000000" }
 
     readonly property int contentInset: 12
@@ -73,7 +88,7 @@ Popup {
             Layout.leftMargin: root.contentInset
             Layout.rightMargin: root.contentInset + 4
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 16
 
             Text {
                 text: "Set Desk Name"
@@ -96,6 +111,7 @@ Popup {
                     horizontalAlignment: Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     font.pixelSize: 14
+                    onAccepted: root.save()
 
                     background: Rectangle {
                         radius: Constants.buttonRadius
@@ -111,6 +127,7 @@ Popup {
                 font.pixelSize: 14
                 font.bold: true
                 color: Constants.textPrimaryColor
+                Layout.topMargin: 8
             }
 
             RowLayout {
@@ -127,6 +144,7 @@ Popup {
                     property int to: 100
                     property int value: 50
                     signal committed(int level)
+                    onCommitted: function(level) { controller.setSystemVolume(level) }
 
                     Rectangle {
                         id: track
@@ -286,7 +304,7 @@ Popup {
                         id: settingsButtonMouseArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.setSettings()
+                        onClicked: root.save()
                     }
                 }
             }

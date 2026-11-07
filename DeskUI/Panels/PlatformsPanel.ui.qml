@@ -87,7 +87,7 @@ Rectangle {
 
             onCommitted: function(finalValue) {
                 if (controller.monitorHeight !== finalValue)
-                    controller.setMonitorHeight(finalValue)
+                    controller.setMonitorHeight(finalValue, false)
             }
         }
 
@@ -146,7 +146,7 @@ Rectangle {
 
             onCommitted: function(finalValue) {
                 if (controller.shelfHeight !== finalValue)
-                    controller.setShelfHeight(finalValue)
+                    controller.setShelfHeight(finalValue, false)
             }
         }
         
@@ -206,7 +206,7 @@ Rectangle {
 
             onCommitted: function(finalValue) {
                 if (controller.workbenchHeight !== finalValue)
-                    controller.setWorkbenchHeight(finalValue)
+                    controller.setWorkbenchHeight(finalValue, false)
             }
         }
         
