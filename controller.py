@@ -49,7 +49,59 @@ class DeskController(QObject):
                 return json.load(presetFile)
         except (FileNotFoundError, json.JSONDecodeError):
             return []
-        
+
+    @Slot(result="QVariantList")
+    def loadPresets(self):
+        self._presets = self._loadPresets()
+        self.presetsUpdated.emit()
+        return self._presets
+
+    def _savePresets(self):
+        with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets.json"), "w") as f:
+            json.dump(self._presets, f, indent=2)
+        self.presetsUpdated.emit()
+
+    @Slot(str, int, int, int)
+    def setPresetValues(self, name: str, monitor: int, shelf: int, workbench: int):
+        for p in self._presets:
+            if p["name"] == name:
+                p["monitorValue"], p["shelfValue"], p["workbenchValue"] = monitor, shelf, workbench
+                break
+        self._savePresets()
+
+    @Slot(str, str)
+    def renamePreset(self, old: str, new: str):
+        new = new.strip()
+        if not new or any(p["name"].lower() == new.lower() for p in self._presets if p["name"] != old):
+            return
+        for p in self._presets:
+            if p["name"] == old:
+                p["name"] = new
+                break
+        self._savePresets()
+
+    @Slot(str)
+    def addPreset(self, name: str):
+        self._presets.insert(0, {"name": name, "monitorValue": 0, "shelfValue": 0,
+                                "workbenchValue": 0, "hand": "None", "gesture": "None"})
+        self._savePresets()
+
+    @Slot("QVariantList")
+    def reorderPresets(self, names):
+        by_name = {p["name"]: p for p in self._presets}
+        ordered = [by_name[n] for n in names if n in by_name]
+        if len(ordered) != len(self._presets):
+            return
+        if [p["name"] for p in ordered] == [p["name"] for p in self._presets]:
+            return
+        self._presets = ordered
+        self._savePresets()
+
+    @Slot(str)
+    def deletePreset(self, name: str):
+        self._presets = [p for p in self._presets if p["name"] != name]
+        self._savePresets()
+            
     def _loadGeneralCommands(self):
         try: 
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "generalCommands.json")) as f:

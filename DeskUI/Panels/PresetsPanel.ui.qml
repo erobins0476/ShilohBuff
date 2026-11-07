@@ -13,6 +13,7 @@ Rectangle {
     signal allUpClicked()
     signal addPresetClicked()
     signal modifyPresetsClicked()
+    signal createPresetFromCurrent()
     signal presetSelected(string name, real monitorValue, real workbenchValue, real shelfValue)
 
     property string selectedPreset: ""
@@ -37,6 +38,35 @@ Rectangle {
         Item {
             width: 1
             height: 4
+        }
+
+        Rectangle {
+            id: addPresetButton
+            width: 20
+            height: 32
+            radius: 100
+            anchors.right: parent.right
+
+            color: addPresetButtonMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
+
+            Text {
+                text: "+"
+                color: Constants.textPrimaryColor
+                font.pixelSize: 32
+                font.bold: true
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                anchors.centerIn: parent
+            }
+
+            MouseArea {
+                id: addPresetButtonMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: root.createPresetFromCurrent()
+            }
         }
 
         Rectangle {

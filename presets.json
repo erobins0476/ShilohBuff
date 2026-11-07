@@ -1,13 +1,5 @@
 [
   {
-    "name": "Reveal All Compartments",
-    "monitorValue": 12,
-    "shelfValue": 12,
-    "workbenchValue": 12,
-    "hand": "Right",
-    "gesture": "One"
-  },
-  {
     "name": "Workbench & Top Shelf",
     "monitorValue": 0,
     "shelfValue": 4,
@@ -30,6 +22,14 @@
     "workbenchValue": 12,
     "hand": "Right",
     "gesture": "Three"
+  },
+  {
+    "name": "Reveal All Compartments",
+    "monitorValue": 12,
+    "shelfValue": 12,
+    "workbenchValue": 12,
+    "hand": "Right",
+    "gesture": "One"
   },
   {
     "name": "Soldering Setup",

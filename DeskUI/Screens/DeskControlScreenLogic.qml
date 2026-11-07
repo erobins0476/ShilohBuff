@@ -95,6 +95,11 @@ DeskControlScreen {
             console.log("Modify Presets clicked")
         }
 
+        function createPresetFromCurrent() {
+            controller.addPreset("New Preset")
+            controller.setPresetValues("New Preset", form.platformsPanel.monitorHeight, form.platformsPanel.shelfHeight, form.platformsPanel.workbenchHeight)
+        }
+
         function onPresetSelected(name, monitorHeight, workbenchHeight, shelfHeight) {
             form.presetsPanel.selectedPreset = name
         }
