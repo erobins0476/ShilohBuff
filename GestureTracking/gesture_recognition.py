@@ -47,7 +47,7 @@ def lap(label):
 IS_WINDOWS = platform.system() == "Windows"
 CAMERA_INDEX = 0
 CAMERA_BACKEND = cv2.CAP_DSHOW if IS_WINDOWS else cv2.CAP_V4L2
-HEADLESS = not IS_WINDOWS and not os.environ.get("DISPLAY")  # no window over SSH
+SHOW_PREVIEW = IS_WINDOWS
 
 MODEL_PATH = "hand_landmarker.task"
 MODEL_URL = (
@@ -271,8 +271,9 @@ def run(on_trigger, stop_event=None):
             # ---------- Draw, and collect {hand: gesture} ----------
             found = {}
             for h in seen:
-                draw_landmarks(frame, h["screen"])
-                draw_hand_label(frame, h["screen"],
+                if SHOW_PREVIEW:
+                    draw_landmarks(frame, h["screen"])
+                    draw_hand_label(frame, h["screen"],
                                 f'{h["hand"]}: {h["gesture"] or "?"}')
                 if h["gesture"]:
                     found[h["hand"]] = h["gesture"]
@@ -308,7 +309,7 @@ def run(on_trigger, stop_event=None):
                     candidate = None
             # --------------------------------------------------------
 
-            if not HEADLESS:
+            if SHOW_PREVIEW:
                 cv2.imshow("Gesture Recognition", frame)
                 if cv2.waitKey(1) & 0xFF == ord('q'):
                     break
@@ -317,7 +318,8 @@ def run(on_trigger, stop_event=None):
     finally:
         hands_model.close()
         camera.release()
-        cv2.destroyAllWindows()
+        if SHOW_PREVIEW:
+            cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

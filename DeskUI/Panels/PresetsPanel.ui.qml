@@ -99,8 +99,7 @@ Rectangle {
                 font.bold: true
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-
-                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -3
             }
 
             MouseArea {

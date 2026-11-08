@@ -44,7 +44,6 @@ DeskControlScreen {
         target: form.platformsPanel
 
         function onMonitorHeight(height) {
-            console.log("Set Target Monitor Height clicked:", height, "inches")
             var inches = parseFloat(height)
             if (isNaN(inches)) return
 
@@ -55,7 +54,6 @@ DeskControlScreen {
         }
 
         function onWorkbenchHeight(height) {
-            console.log("Set Target 3D Workbench Height clicked:", height, "inches")
             var inches = parseFloat(height)
             if (isNaN(inches)) return
 
@@ -66,7 +64,6 @@ DeskControlScreen {
         }
         
         function onShelfHeight(height) {
-            console.log("Set Target Shelf Height clicked:", height, "inches")
             var inches = parseFloat(height)
             if (isNaN(inches)) return
 
@@ -103,9 +100,6 @@ DeskControlScreen {
         function onSpeakerClicked() {
             console.log("Set Speaker Volume clicked")
         }
-        function onOpenSettingsClicked() {
-            console.log("Open Settings clicked")
-        }
     }
 
     Settings {
@@ -114,7 +108,7 @@ DeskControlScreen {
         property string deskName: "Gideon's Desk"
     }
 
-    Component.onCompleted: form.appTitle = appSettings.deskName
+    Component.onCompleted: form.deskName = appSettings.deskName
 
     Connections {
         target: form.settingsModal
