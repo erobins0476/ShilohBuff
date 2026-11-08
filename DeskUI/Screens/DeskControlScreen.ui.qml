@@ -142,7 +142,6 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        anchors.verticalCenterOffset: -3
                         text: "×"
                         color: Constants.textPrimaryColor
                         font.pixelSize: 32
