@@ -37,8 +37,15 @@ import urllib.request
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 
+_t = time.perf_counter()
+def lap(label):
+    global _t
+    now = time.perf_counter()
+    print(f"[startup] {label}: {now - _t:.2f}s")
+    _t = now
+
 IS_WINDOWS = platform.system() == "Windows"
-CAMERA_INDEX = 0      # USB cam: usually 1 on a laptop, 0 on Jetson
+CAMERA_INDEX = 0
 CAMERA_BACKEND = cv2.CAP_DSHOW if IS_WINDOWS else cv2.CAP_V4L2
 HEADLESS = not IS_WINDOWS and not os.environ.get("DISPLAY")  # no window over SSH
 
@@ -49,13 +56,12 @@ MODEL_URL = (
 )
 
 # ---------------- Tunable thresholds ----------------
-FINGER_BEND_THRESHOLD = 80   # degrees; finger total bend below this = extended
+FINGER_BEND_THRESHOLD = 60   # degrees; finger total bend below this = extended
 THUMB_BEND_THRESHOLD = 50    # degrees; thumb total bend below this = straight
 THUMB_REACH_THRESHOLD = 1.0  # thumb tip-to-pinky-knuckle / palm length
 
 # Timing is in seconds, so it behaves the same at 5 fps or 30 fps
-HOLD_SECONDS = 1.0           # how long a gesture must be held to trigger
-TIMEOUT_SECONDS = 3.0        # give up if nothing triggers within this window
+HOLD_SECONDS = 0.5           # how long a gesture must be held to trigger
 RELEASE_SECONDS = 0.3        # gesture must be gone this long before re-arming
 
 NUM_HANDS = 2
@@ -221,20 +227,12 @@ def run(on_trigger, stop_event=None):
     if not camera.isOpened():
         print("Error: Could not access the camera.")
         return
-    # MJPG must be set before the resolution, or USB cams fall back to ~5 fps
-    camera.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-    camera.set(cv2.CAP_PROP_FPS, 30)
 
     ensure_model()
     options = vision.HandLandmarkerOptions(
         base_options=mp_python.BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=vision.RunningMode.VIDEO,
         num_hands=NUM_HANDS,
-        min_hand_detection_confidence=0.5,
-        min_hand_presence_confidence=0.5,
-        min_tracking_confidence=0.5,
     )
     hands_model = vision.HandLandmarker.create_from_options(options)
     start_time = time.monotonic()
@@ -285,7 +283,7 @@ def run(on_trigger, stop_event=None):
             # ---------------- Trigger state machine ----------------
             if busy.is_set():
                 # 1. An action is running: ignore all gestures until it finishes
-                candidate = window_start = None
+                candidate = None
 
             elif last_triggered is not None:
                 # 2. Action finished: wait for the hands to drop or change,
@@ -298,20 +296,16 @@ def run(on_trigger, stop_event=None):
                         last_triggered = release_start = None
 
             else:
-                # 3. Ready: a signature must be held for HOLD_SECONDS to trigger
                 if signature:
-                    if window_start is None:
-                        window_start = now
                     if signature != candidate:
                         candidate, hold_start = signature, now
                     if now - hold_start >= HOLD_SECONDS:
                         last_triggered = signature
-                        candidate = window_start = None
+                        candidate = None
                         threading.Thread(target=run_action, args=(dict(signature),),
                                          daemon=True).start()
-
-                if window_start is not None and now - window_start >= TIMEOUT_SECONDS:
-                    candidate = window_start = None
+                else:
+                    candidate = None
             # --------------------------------------------------------
 
             if not HEADLESS:
