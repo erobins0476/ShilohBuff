@@ -10,7 +10,7 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 360
+    width: 320
     height: 120
     padding: 20
 
@@ -35,7 +35,7 @@ Popup {
 
     Overlay.modal: Rectangle { color: "#99000000" }
 
-    readonly property int contentInset: 12
+    readonly property int contentInset: 8
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 } }
     exit:  Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 150 } }
@@ -48,16 +48,18 @@ Popup {
     }
 
     contentItem: ColumnLayout {
-        spacing: 16
-        
-        Row {
-            Layout.preferredWidth: parent.width
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: root.contentInset
+            Layout.rightMargin: root.contentInset
+            Layout.topMargin: root.contentInset
             spacing: 8
 
             TextField {
                 id: targetPresetName
-                width: parent.width - Constants.buttonHeight - parent.spacing
-                height: Constants.buttonHeight
+                Layout.fillWidth: true
+                Layout.preferredHeight: Constants.buttonHeight
                 placeholderText: "Enter new preset name"
                 color: Constants.textPrimaryColor
                 placeholderTextColor: Constants.textMutedColor
@@ -75,18 +77,17 @@ Popup {
                 }
             }
 
-                            
             Rectangle {
                 id: namePresetButton
-                width: Constants.buttonHeight
-                height: Constants.buttonHeight
+                Layout.preferredWidth: Constants.buttonHeight
+                Layout.preferredHeight: Constants.buttonHeight
                 radius: Constants.buttonRadius
                 border.color: Constants.cardBorderColor
                 border.width: 1
                 color: namePresetButtonMouseArea.containsMouse
                     ? Constants.cardBorderColor
                     : Constants.cardBackgroundColor
-                    
+
                 Item {
                     id: checkIcon
                     anchors.centerIn: parent
@@ -120,12 +121,16 @@ Popup {
                 }
             }
         }
-    }    
 
-    Text {
-        text: root.nameTaken ? "A preset with that name already exists" : ""
-        color: Constants.dangerColor
-        anchors.bottom: parent.bottom
-        font.pixelSize: 12
-    }
+        Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: root.contentInset
+            Layout.rightMargin: root.contentInset
+            text: root.nameTaken ? "A preset with that name already exists" : "Each preset must have a unique name"
+            color: root.nameTaken ? Constants.dangerColor : Constants.textMutedColor
+            font.pixelSize: 12
+        }
+
+        Item { Layout.fillHeight: true }
+    } 
 }
