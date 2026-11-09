@@ -14,7 +14,7 @@ Rectangle {
     signal allUpClicked()
     signal addPresetClicked()
     signal modifyPresetsClicked()
-    signal createPresetFromCurrent()
+    signal createPresetFromCurrent(string name)
     signal presetSelected(string name, real monitorValue, real workbenchValue, real shelfValue)
 
     property string selectedPreset: ""
@@ -59,7 +59,7 @@ Rectangle {
                 id: addPresetButtonMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: controller.createPresetFromCurrent()
+                onClicked: form.namePresetModal.open()
             }
 
             ToolTip {

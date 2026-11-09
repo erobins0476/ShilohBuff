@@ -21,10 +21,12 @@ Rectangle {
     property alias gestureControlModal: gestureControlCenter
     property alias presetsModal: presetsModal
     property alias settingsModal: settingsModal
+    property alias namePresetModal: namePresetModal
 
     GestureControlCenter { id: gestureControlCenter }
     PresetsModal { id: presetsModal }
     SettingsModal { id: settingsModal }
+    NamePresetModal { id: namePresetModal }
 
     Column {
         anchors.fill: parent

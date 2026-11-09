@@ -78,9 +78,9 @@ DeskControlScreen {
     Connections {
         target: form.presetsPanel
 
-        function createPresetFromCurrent() {
+        function createPresetFromCurrent(name) {
             form.presetsPanel.presetsModel.append({
-                name: "Preset " + (form.presetsPanel.presetsModel.count + 1),
+                name: name,
                 monitorValue: form.platformsPanel.monitorValue,
                 workbenchValue: form.platformsPanel.workbenchValue
             })

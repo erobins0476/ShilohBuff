@@ -102,11 +102,23 @@ class DeskController(QObject):
         self._presets = [p for p in self._presets if p["name"] != name]
         self._savePresets()
 
-    @Slot()
-    def createPresetFromCurrent(self):
-        self.addPreset("New Preset")
-        self.setPresetValues("New Preset", self._monitorHeight, self._shelfHeight, self._workbenchHeight)
-            
+    @Slot(str, result=bool)
+    def createPresetFromCurrent(self, name: str) -> bool:
+        name = name.strip()
+        if not name or any(p["name"].lower() == name.lower() for p in self._presets):
+            return False
+        self._presets.insert(0, {
+            "name": name,
+            "monitorValue": round(self._monitorHeight),
+            "shelfValue": round(self._shelfHeight),
+            "workbenchValue": round(self._workbenchHeight),
+            "hand": "None",
+            "gesture": "None",
+        })
+        self._savePresets()
+        self.updateConsole(f'Created "{name}" Preset', name)
+        return True
+
     def _loadGeneralCommands(self):
         try: 
             with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "generalCommands.json")) as f:
