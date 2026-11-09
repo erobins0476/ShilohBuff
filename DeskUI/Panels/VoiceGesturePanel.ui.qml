@@ -192,7 +192,7 @@ Rectangle {
         Rectangle {
             id: consoleBox 
             width: parent.width
-            height: parent.height * 0.58
+            height: parent.height * 0.59
             radius: Constants.buttonRadius
             color: Constants.cardBackgroundColor
             border.color: Constants.cardBorderColor

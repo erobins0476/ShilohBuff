@@ -25,6 +25,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 20
+        anchors.rightMargin: 8
         height: 32
 
         Text {
@@ -52,7 +53,7 @@ Rectangle {
                 color: Constants.textPrimaryColor
                 font.pixelSize: 32
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: -3
+                anchors.verticalCenter: parent.verticalCenter
             }
 
             MouseArea {
@@ -95,11 +96,11 @@ Rectangle {
             Text {
                 text: "⋮"
                 color: Constants.textPrimaryColor
-                font.pixelSize: 32
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                anchors.verticalCenterOffset: -3
+                font.pixelSize: 28
+                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenterOffset: -1
             }
 
             MouseArea {

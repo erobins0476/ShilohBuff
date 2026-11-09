@@ -24,14 +24,6 @@
     "gesture": "Three"
   },
   {
-    "name": "New Preset",
-    "monitorValue": 0,
-    "shelfValue": 10.0,
-    "workbenchValue": 10.0,
-    "hand": "None",
-    "gesture": "None"
-  },
-  {
     "name": "Reveal All Compartments",
     "monitorValue": 12,
     "shelfValue": 12,
