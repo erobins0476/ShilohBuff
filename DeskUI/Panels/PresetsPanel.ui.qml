@@ -14,11 +14,10 @@ Rectangle {
     signal allUpClicked()
     signal addPresetClicked()
     signal modifyPresetsClicked()
-    // Fired only for real (non-action) rows — carries the saved heights
-    // straight through, so the Logic file doesn't have to look anything up.
-    signal presetActivated(int index, real monitorValue, real printerValue)
+    signal createPresetFromCurrent(string name)
+    signal presetSelected(string name, real monitorValue, real workbenchValue, real shelfValue)
 
-    property alias presetsModel: presetListModel
+    property string selectedPreset: ""
 
     Item {
         id: headerRow
@@ -26,6 +25,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 20
+        anchors.rightMargin: 8
         height: 32
 
         Text {
@@ -37,14 +37,54 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
 
-        Item {
-            width: 1
-            height: 4
+        Rectangle {
+            id: addPresetButton
+            width: 32
+            height: 32
+            radius: 100
+            anchors.right: modifyPresetsButton.left
+
+            color: addPresetButtonMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
+
+            Text {
+                text: "+"
+                color: Constants.textPrimaryColor
+                font.pixelSize: 32
+                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            MouseArea {
+                id: addPresetButtonMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: form.namePresetModal.open()
+            }
+
+            ToolTip {
+                id: addTip
+                visible: addPresetButtonMouseArea.containsMouse
+                text: "Create Preset"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: addTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
+            }
         }
 
         Rectangle {
             id: modifyPresetsButton
-            width: 20
+            width: 32
             height: 32
             radius: 100
             anchors.right: parent.right
@@ -56,19 +96,36 @@ Rectangle {
             Text {
                 text: "⋮"
                 color: Constants.textPrimaryColor
-                font.pixelSize: 24
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-
+                font.pixelSize: 28
                 anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenterOffset: -1
             }
 
             MouseArea {
                 id: modifyPresetsButtonMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.modifyPresetsClicked()
+                onClicked: form.presetsModal.open()
+            }
+            
+            ToolTip {
+                id: presetMenuTip
+                visible: modifyPresetsButtonMouseArea.containsMouse
+                text: "Edit Presets"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: presetMenuTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
             }
         }
     }
@@ -83,17 +140,20 @@ Rectangle {
         anchors.topMargin: 12
         clip: true
         spacing: 8
-        model: presetListModel
+        model: controller.presets
 
         delegate: Rectangle {
+            readonly property bool isSelected: modelData.name === root.selectedPreset
             width: presetsListView.width
             height: Constants.buttonHeight + 8
             radius: Constants.buttonRadius
             border.color: Constants.cardBorderColor
             border.width: 1
-            color: presetItemMouseArea.containsMouse
-                ? Constants.cardBorderColor
-                : Constants.cardBackgroundColor
+            color: isSelected
+                ? Qt.rgba(Constants.activeTintColor.r, Constants.activeTintColor.g, Constants.activeTintColor.b, 1)
+                : (presetItemMouseArea.containsMouse
+                    ? Constants.cardBorderColor
+                    : Constants.cardBackgroundColor)
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -102,7 +162,7 @@ Rectangle {
                 spacing: 2
 
                 Text {
-                    text: name
+                    text: modelData.name
                     color: Constants.textPrimaryColor
                     font.pixelSize: 14
                 }
@@ -112,7 +172,7 @@ Rectangle {
                 id: presetItemMouseArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: root.onPresetActivated()
+                onClicked: controller.setPresetSelected(modelData.name)
             }
         }
 
@@ -140,15 +200,5 @@ Rectangle {
                 }
             }
         }
-    }
-    
-    ListModel {
-        id: presetListModel
-        ListElement { name: "Reveal All Compartments"; monitorValue: 12; printerValue: 12; shelfValue: 12 }
-        ListElement { name: "Active Monitor & Printer"; monitorValue: 12; printerValue: 12; shelfValue: 0 }
-        ListElement { name: "Active Monitor"; monitorValue: 12; printerValue: 0; shelfValue: 0 }
-        ListElement { name: "Active Printer"; monitorValue: 0; printerValue: 12; shelfValue: 0 }
-        ListElement { name: "Active Shelves"; monitorValue: 0; printerValue: 0; shelfValue: 12 }
-        ListElement { name: "Clear Desk"; monitorValue: 0; printerValue: 0; shelfValue: 0 }
     }
 }

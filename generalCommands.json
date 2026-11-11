@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Camera Toggle",
+    "hand": "None",
+    "gesture": "None"
+  },
+  {
+    "name": "Microphone Toggle",
+    "hand": "Left",
+    "gesture": "Middle"
+  },
+  {
+    "name": "Assistant Toggle",
+    "hand": "Left",
+    "gesture": "Guns Up"
+  },
+  {
+    "name": "Monitor Platform Select",
+    "hand": "None",
+    "gesture": "None"
+  },
+  {
+    "name": "Shelf Platform Select",
+    "hand": "None",
+    "gesture": "None"
+  },
+  {
+    "name": "Workbench Platform Select",
+    "hand": "None",
+    "gesture": "None"
+  }
+]

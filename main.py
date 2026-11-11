@@ -1,74 +1,105 @@
-import os
-import sys
-
-from PySide6.QtCore import QObject, Signal, Slot
+import os, sys, threading, queue, time, json
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+from GestureTracking import gesture_recognition
+from controller import DeskController
 
+class Service:
+    def __init__(self):
+        self._stop = threading.Event()
+        self._thread = None
 
-class DeskBackend(QObject):
-    """
-    The bridge object between QML and Python.
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
 
-    Every method below is decorated with @Slot so QML can call it directly
-    (e.g. backend.setCameraOnline(true)). Every Signal can be connected to
-    from QML too, if a panel ever needs to react to something Python-side
-    initiated (e.g. gesture recognition detecting a wave).
-    """
+    def stop(self):
+        self._stop.set()
 
-    cameraStatusChanged = Signal(bool)
-    micStatusChanged = Signal(bool)
+class GestureRecognitionService(Service):
+    def __init__(self, controller):
+        super().__init__()
+        self._controller = controller
 
-    @Slot(bool)
-    def setCameraOnline(self, online: bool) -> None:
-        print(f"[backend] camera online -> {online}")
-        # Need to tell gesture recognition process to start/stop capture
-        self.cameraStatusChanged.emit(online)
+    def _run(self):
+        gesture_recognition.run(
+            on_trigger=self._controller.handleGesture, 
+            stop_event=self._stop,
+        )
 
-    @Slot(bool)
-    def setMicOnline(self, online: bool) -> None:
-        print(f"[backend] mic online -> {online}")
-        # Need to tell voice recognition to start/stop listening
-        self.micStatusChanged.emit(online)
+class VoiceRecognitionService(Service):
+    def __init__(self, controller, buffer, assistant):
+        super().__init__()
+        self._controller = controller
+        self._buffer = buffer
+        self._assistant = assistant
 
-    @Slot(str)
-    def presetSelected(self, name: str) -> None:
-        print(f"[backend] preset selected -> {name}")
-        # Need to recall the saved desk height/position for this preset
+    def _run(self):
+        while not self._stop.is_set():
+            if self._assistant.is_set():
+                time.sleep(0.1)
+                continue
+            # Implement voice recognition
+            text = ""
+            if not text:
+                continue
+            handled = self._controller.handleVocal("voice", text)
+            if not handled:
+                self._buffer.put(text)
 
-    @Slot(float)
-    def setTargetMonitorHeight(self, height_inches: float) -> None:
-        print(f"[backend] set monitor height -> {height_inches} in")
-        # Need to send this value to the monitor's motor controller
+class AssistantService(Service):
+    def __init__(self, assistant):
+        super().__init__()
+        self.buffer = queue.Queue()
+        self._assistant = assistant
 
-    @Slot()
-    def emergencyStop(self) -> None:
-        print("[backend] EMERGENCY STOP triggered")
-        # Need to send stop command to all motors
+    def _run(self):
+        # Implement voice assistant
+        print("Voice Assistant Running")
 
+def loadGestures():
+    gestures = []
+    for g in gesture_recognition.GESTURES:
+        gestures.append(g)
+    return gestures
 
-def main() -> int:
+def main():
     app = QGuiApplication(sys.argv)
+    app.setOrganizationName("MicroProjectLab")
+    app.setApplicationName("DeskUI")
+
+    # Controller Setup
+    motors = None
+    gestures = loadGestures()
+    controller = DeskController(motors, gestures)
+
+    # Camera Setup
+    gestureRecognition = GestureRecognitionService(controller)
+    #assistantTTS = AssistantService(assistant)
+    #controller.setAssistantStatus(False)
+    #voiceRecognition = VoiceRecognitionService(controller, assistant.buffer, assistant)
+    #controller.setMicStatus(False)
+
+    controller.cameraOnline.connect(lambda on: gestureRecognition.start() if on else gestureRecognition.stop())
+    #controller.micOnline.connect(lambda on: voiceRecognition.start() if on else voiceRecognition.stop())
+    #controller.assistantOnline.connect(lambda on: assistantTTS.start() if on else assistantTTS.stop())
+
+    # Shutdown
+    app.aboutToQuit.connect(lambda: [gestureRecognition.stop()])
+
+    # UI Setup
     engine = QQmlApplicationEngine()
+    engine.rootContext().setContextProperty("controller", controller)
+    QQuickStyle.setStyle("Basic") 
+    engine.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "DeskUI", "App.qml"))
 
-    # Make the backend visible inside QML as the name "backend", e.g.
-    # backend.setCameraOnline(online) inside DeskControlScreenLogic.qml
-    backend = DeskBackend()
-    engine.rootContext().setContextProperty("backend", backend)
-
-    # Build the path from this file's location so it works no matter what
-    # folder you launched "python main.py" from.
-    qml_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "DeskUI", "App.qml")
-    engine.load(qml_path)
-
-    if not engine.rootObjects():
-        print(f"Failed to load QML from: {qml_path}")
-        print("Check that DeskUI/App.qml exists at that path, and look above")
-        print("for any QML syntax/import errors printed by the engine.")
-        return -1
+    controller.updateConsole("System Online", "Online")
 
     return app.exec()
-
 
 if __name__ == "__main__":
     sys.exit(main())

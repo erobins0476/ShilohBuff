@@ -1,23 +1,15 @@
 import QtQuick
 import QtQuick.Controls
-// Constants.qml lives one folder up (in the project root).
-import "../"
-// PlatformsPanel, VoiceGesturePanel, PresetsPanel, SettingsPanel live
-// in the sibling Panels/ folder — import it by relative path.
-import "../Panels"
+import QtQuick.Shapes
 
-// Pure visual form: assembles the four panels, header, on a light
-// page background. No behavior lives here — that's in
-// DeskControlScreenLogic.qml. The "alias" properties expose each panel
-// so the logic file can listen to their signals
-// (e.g. root.platformsPanel.emergencyStopClicked).
+import "../"
+import "../Panels"
+import "../Modals"
+
 Rectangle {
     id: root
-    width: Constants.width
-    height: Constants.height
     color: Constants.pageBackgroundColor
 
-    property string appTitle: "Gideon's Desk"
     property string deskName: "Gideon's Desk"
     property string dateText: "-------------"
     property string timeText: "--:--:-- AM"
@@ -25,8 +17,16 @@ Rectangle {
     property alias platformsPanel: platformsPanelItem
     property alias voiceGesturePanel: voiceGesturePanelItem
     property alias presetsPanel: presetsPanelItem
-    property alias settingsPanel: settingsPanelItem
-    property alias statusPanel: statusPanelItem
+
+    property alias gestureControlModal: gestureControlCenter
+    property alias presetsModal: presetsModal
+    property alias settingsModal: settingsModal
+    property alias namePresetModal: namePresetModal
+
+    GestureControlCenter { id: gestureControlCenter }
+    PresetsModal { id: presetsModal }
+    SettingsModal { id: settingsModal }
+    NamePresetModal { id: namePresetModal }
 
     Column {
         anchors.fill: parent
@@ -70,10 +70,9 @@ Rectangle {
                     spacing: 8
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
-                        text: root.appTitle
+                        text: root.deskName
                         font.pixelSize: 20
                         font.bold: true
-                        font.family: Constants.font.family
                         color: Constants.textPrimaryColor
                     }
                 }
@@ -82,7 +81,6 @@ Rectangle {
             Text {
                 text: root.dateText
                 font.pixelSize: 16
-                font.family: Constants.font.family
                 color: Constants.textPrimaryColor
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -91,8 +89,49 @@ Rectangle {
             Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                padding: 8
-                spacing: 40
+                padding: 12
+                spacing: 12
+                
+                
+                Rectangle {
+                    id: settingsButton
+                    width: 36
+                    height: 36
+                    radius: 100
+                    color: settingsButtonMouseArea.containsMouse ? Constants.cardBackgroundColor : Constants.barBackgroundColor
+
+                    Item {
+                        id: settingsIcon
+                        anchors.centerIn: parent
+                        width: 20
+                        height: 20
+
+                        Shape {
+                            width: 24
+                            height: 24
+                            scale: settingsIcon.width / 24
+                            transformOrigin: Item.TopLeft
+                            layer.enabled: true
+                            layer.samples: 4
+
+                            ShapePath {
+                                fillColor: Constants.textPrimaryColor
+                                strokeColor: "transparent"
+                                fillRule: ShapePath.OddEvenFill
+                                PathSvg {
+                                    path: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6"
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: settingsButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: form.settingsModal.open()
+                    }
+                }
 
                 Rectangle {
                     id: closeAppButton
@@ -103,19 +142,12 @@ Rectangle {
                         ? Constants.cardBackgroundColor
                         : Constants.barBackgroundColor
 
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 2
-
-                        Text {
-                            text: "×"
-                            color: Constants.textPrimaryColor
-                            font.pixelSize: 32
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "×"
+                        color: Constants.textPrimaryColor
+                        font.pixelSize: 32
+                        font.bold: true
                     }
 
                     MouseArea {
@@ -149,13 +181,7 @@ Rectangle {
                 VoiceGesturePanel {
                     id: voiceGesturePanelItem
                     width: parent.width
-                    height: parent.height * 0.64
-                }
-
-                StatusPanel {
-                    id: statusPanelItem
-                    width: parent.width
-                    height: parent.height - voiceGesturePanelItem.height - parent.spacing
+                    height: parent.height
                 }
             }
 
@@ -165,21 +191,10 @@ Rectangle {
                 height: columnGuide.height
             }
 
-            Column {
+            PresetsPanel {
+                id: presetsPanelItem
                 width: columnGuide.width
                 height: columnGuide.height
-                spacing: 12
-
-                PresetsPanel {
-                    id: presetsPanelItem
-                    width: parent.width
-                    height: parent.height * 0.54
-                }
-                SettingsPanel {
-                    id: settingsPanelItem
-                    width: parent.width
-                    height: parent.height - presetsPanelItem.height - parent.spacing
-                }
             }
         }
 
@@ -200,28 +215,131 @@ Rectangle {
             Row {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 28
+                anchors.leftMargin: 14
                 spacing: 14
 
+                
                 Rectangle {
-                    width: 10
-                    height: 10
+                    id: cameraButton
+                    width: 36
+                    height: 36
                     radius: 100
-                    color: Constants.onlineColor
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+                    color: cameraButtonMouseArea.containsMouse ? Constants.cardBackgroundColor : Constants.barBackgroundColor
 
-                Row {
-                    spacing: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    Text {
-                        text: "Status: idle"
-                        font.pixelSize: 15
-                        font.family: Constants.font.family
-                        color: Constants.onlineColor
-                        anchors.verticalCenter: parent.verticalCenter
+                    Item {
+                        id: cameraIcon
+                        anchors.centerIn: parent
+                        width: 20
+                        height: 20
+
+                        Shape {
+                            width: 24
+                            height: 24
+                            scale: cameraIcon.width / 24
+                            transformOrigin: Item.TopLeft
+                            layer.enabled: true
+                            layer.samples: 4
+
+                            ShapePath {
+                                fillColor: controller.cameraStatus ? Constants.onlineColor : Constants.textPrimaryColor
+                                strokeColor: "transparent"
+                                fillRule: ShapePath.OddEvenFill
+                                PathSvg {
+                                    path: "M4 4h3l2-2h6l2 2h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2m8 3a5 5 0 0 0-5 5 5 5 0 0 0 5 5 5 5 0 0 0 5-5 5 5 0 0 0-5-5m0 2a3 3 0 0 1 3 3 3 3 0 0 1-3 3 3 3 0 0 1-3-3 3 3 0 0 1 3-3"
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: cameraButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: controller.setCameraStatus(!controller.cameraStatus)
                     }
                 }
+
+
+                Rectangle {
+                    id: micButton
+                    width: 36
+                    height: 36
+                    radius: 100
+                    color: micButtonMouseArea.containsMouse ? Constants.cardBackgroundColor : Constants.barBackgroundColor
+
+                    Item {
+                        id: micIcon
+                        anchors.centerIn: parent
+                        width: 20
+                        height: 20
+
+                        Shape {
+                            width: 24
+                            height: 24
+                            scale: micIcon.width / 24
+                            transformOrigin: Item.TopLeft
+                            layer.enabled: true
+                            layer.samples: 4
+
+                            ShapePath {
+                                fillColor: controller.micStatus ? Constants.onlineColor : Constants.textPrimaryColor
+                                strokeColor: "transparent"
+                                fillRule: ShapePath.OddEvenFill
+                                PathSvg {
+                                    path: "M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3m5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72z"
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: micButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: controller.setMicStatus(!controller.micStatus)
+                    }
+                }
+                
+                Rectangle {
+                    id: assistantButton
+                    width: 36
+                    height: 36
+                    radius: 100
+                    color: assistantButtonMouseArea.containsMouse ? Constants.cardBackgroundColor : Constants.barBackgroundColor
+
+                    Item {
+                        id: assistantIcon
+                        anchors.centerIn: parent
+                        width: 20
+                        height: 20
+
+                        Shape {
+                            width: 24
+                            height: 24
+                            scale: assistantIcon.width / 24
+                            transformOrigin: Item.TopLeft
+                            layer.enabled: true
+                            layer.samples: 4
+
+                            ShapePath {
+                                fillColor: controller.assistantStatus ? Constants.onlineColor : Constants.textPrimaryColor
+                                strokeColor: "transparent"
+                                fillRule: ShapePath.OddEvenFill
+                                PathSvg {
+                                    path: "M17.5 15.5c0 1.11-.89 2-2 2s-2-.89-2-2 .9-2 2-2 2 .9 2 2m-9-2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.89 2-2-.89-2-2-2M23 15v3c0 .55-.45 1-1 1h-1v1c0 1.11-.89 2-2 2H5a2 2 0 0 1-2-2v-1H2c-.55 0-1-.45-1-1v-3c0-.55.45-1 1-1h1c0-3.87 3.13-7 7-7h1V5.73c-.6-.34-1-.99-1-1.73 0-1.1.9-2 2-2s2 .9 2 2c0 .74-.4 1.39-1 1.73V7h1c3.87 0 7 3.13 7 7h1c.55 0 1 .45 1 1m-2 1h-2v-2c0-2.76-2.24-5-5-5h-4c-2.76 0-5 2.24-5 5v2H3v1h2v3h14v-3h2z"
+                                }
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: assistantButtonMouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: controller.setAssistantStatus(!controller.assistantStatus)
+                    }
+                }
+
             }
 
 
