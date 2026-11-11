@@ -8,8 +8,6 @@ Usage from other scripts:
 Test on its own:
     python tts.py
 
-Setup (once per computer):
-    pip install -r requirements.txt
 
 The voice model lives inside the repo, next to this file:
     VoiceAssistant/piper/en_US-lessac-medium.onnx
@@ -21,7 +19,6 @@ import platform
 import shutil
 import subprocess
 import tempfile
-import threading
 import wave
 from pathlib import Path
 
@@ -36,10 +33,9 @@ MODEL_PATH = Path(
 
 SYSTEM = platform.system()  # "Windows", "Darwin" (macOS) or "Linux"
 
-# Only one voice line at a time, so two gestures can't talk over each other
-_speak_lock = threading.Lock()
+# True while a voice line is being generated or played
 _voice = None
-
+_speaking = False
 
 def _get_voice():
     """Load the Piper voice once and reuse it (loading is the slow part)."""
@@ -78,12 +74,14 @@ def is_speaking():
     """True while a voice line is being generated or played.
     Pass to voice_recognition.run(is_paused=is_speaking) so the mic
     doesn't hear our own voice and react to it."""
-    return _speak_lock.locked()
+    return _speaking
 
 
 def speak(text):
-    """Generate speech with Piper and play it. Safe to call from threads."""
-    with _speak_lock:
+    """Generate speech with Piper and play it."""
+    global _speaking
+    _speaking = True
+    try:
         try:
             voice = _get_voice()
         except (FileNotFoundError, ImportError) as e:
@@ -93,6 +91,8 @@ def speak(text):
         with wave.open(out_path, "wb") as wav_file:
             voice.synthesize_wav(text, wav_file)
         _play_wav(out_path)
+    finally:
+        _speaking = False
 
 
 if __name__ == "__main__":

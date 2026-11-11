@@ -43,7 +43,7 @@ from vosk import Model, KaldiRecognizer, SetLogLevel
 # works wherever it is cloned. Set VOSK_MODEL to use a different model.
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = Path(
-    os.environ.get("VOSK_MODEL", BASE_DIR / "vosk" / "vosk-model-small-en-us-0.15")
+    os.environ.get("VOSK_MODEL", BASE_DIR / "vosk" / "vosk-model-en-us-0.22-lgraph")
 )
 # ------------------------------------------------------------
 
@@ -190,17 +190,24 @@ if __name__ == "__main__":
             print(f"[no LLM] {text}")
         on_wake, is_paused = None, (lambda: False)
     else:
-        # Full loop: voice in -> LLM -> Piper voice out
+        # Full loop: voice in -> LLM -> command and/or Piper voice out
         from llm import ask
         from tts import speak, is_speaking as is_paused
+        from voice_actions import handle_gesture
 
         def on_wake():
             speak("Yes?")
 
         def on_text(text):
-            answer = ask(text)
-            print(f"Assistant: {answer}")
-            speak(answer)
+            reply, action = ask(text)
+            if action:
+                # Same handler gestures use. It plays its own voice line,
+                # so the LLM's confirmation is only printed, not spoken.
+                print(f"Action: {action}  ({reply})")
+                handle_gesture(action)
+            else:
+                print(f"Assistant: {reply}")
+                speak(reply)
 
     try:
         run(on_text=on_text, is_paused=is_paused, on_wake=on_wake)
