@@ -13,23 +13,20 @@ Rectangle {
     border.width: 2
 
     property int monitorValue: 0
-    property int printerValue: 0
+    property int workbenchValue: 0
+    property int shelfValue: 0
     property string monitorStateText: "Raised 0\""
-    property string printerStateText: "Raised 0\""
+    property string workbenchStateText: "Raised 0\""
+    property string shelfStateText: "Raised 0\""
 
-    signal setTargetMonitorHeightClicked(string heightInches)
-    signal setTargetPrinterHeightClicked(string heightInches)
+    signal monitorHeight(string height)
+    signal workbenchHeight(string height)
+    signal shelfHeight(string height)
 
-    // Top content is anchored to the top; the Emergency Stop button is
-    // anchored to the bottom, so it always sits at the base of the card
-    // no matter how tall the card is.
     Column {
-        id: topContent
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: 24
-        spacing: 14
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 4
 
         Text {
             text: "Platforms"
@@ -38,190 +35,186 @@ Rectangle {
             color: Constants.textPrimaryColor
         }
 
-        Item {
-            width: 1
-            height: 4
+        
+        Row {
+            topPadding: 20
+            leftPadding: 8
+            bottomPadding: 8
+            Text {
+                text: "Monitor Height - "
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: controller.monitorHeight
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
         }
 
-        Text {
-            text: "Monitor Height"
-            font.pixelSize: 14
-            color: Constants.textPrimaryColor
-        }
 
         Rectangle {
             id: monitorHeightBar
-            width: parent.width
-            height: 10
+            anchors.rightMargin: 8
+            width: parent.width - 16
+            anchors.right: parent.right
+            height: 12
             radius: 5
             color: Constants.cardBorderColor
 
             Rectangle {
-                width: parent.width * (root.monitorValue / 12)
+                width: parent.width * (controller.monitorHeight / 12)
                 height: parent.height
                 radius: 5
                 color: Constants.primaryColor
             }
         }
 
-        Row {
-            spacing: 4
-            Text {
-                text: "Current state: "
-                font.pixelSize: 13
-                color: Constants.textSecondaryColor
-            }
-            Text {
-                text: root.monitorStateText
-                font.pixelSize: 13
-                font.bold: true
-                color: Constants.textPrimaryColor
-            }
-        }
+        HeightRuler {
+            id: monitorHeightRuler
 
-        Row {
             width: parent.width
-            spacing: 16
+            height: 80
 
-            TextField {
-                id: targetMonitorHeightField
-                width: parent.width * 0.62 - parent.spacing / 2
-                height: Constants.buttonHeight
-                placeholderText: "Enter target height (inches)"
+            minHeight: 0
+            maxHeight: 12
+            step: 1
+
+            onCommitted: function(finalValue) {
+                if (controller.monitorHeight !== finalValue)
+                    controller.setMonitorHeight(finalValue, false)
+            }
+        }
+
+        Binding {
+            target: monitorHeightRuler
+            property: "value"
+            value: controller.monitorHeight
+            when: !monitorHeightRuler.dragging
+        }
+        
+        Row {
+            leftPadding: 8
+            Text {
+                text: "Shelf Height - "
+                font.pixelSize: 16
                 color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 0
-                    top: 12
-                    decimals: 2
-                }
-
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
             }
-
-            Button {
-                id: setMonitorHeightButton
-                text: "Set Target Height"
-                width: parent.width * 0.38 - parent.spacing / 2
-                height: Constants.buttonHeight
-                enabled: targetMonitorHeightField.text.length > 0
-                         && targetMonitorHeightField.acceptableInput
-                onClicked: root.setTargetMonitorHeightClicked(
-                               targetMonitorHeightField.text)
-
-                contentItem: Text {
-                    text: setMonitorHeightButton.text
-                    color: setMonitorHeightButton.enabled ? Constants.primaryColor : Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.WordWrap
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: setMonitorHeightButton.enabled ? Constants.primaryColor : Constants.cardBorderColor
-                    border.width: 1
-                }
+            Text {
+                text: controller.shelfHeight
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
             }
         }
+                
+        Rectangle {
+            id: shelfHeightBar
+            anchors.rightMargin: 8
+            width: parent.width - 16
+            anchors.right: parent.right
+            height: 12
+            radius: 5
+            color: Constants.cardBorderColor
 
-        Item {
-            width: 1
-            height: 6
+            Rectangle {
+                width: parent.width * (controller.shelfHeight / 12)
+                height: parent.height
+                radius: 5
+                color: Constants.primaryColor
+            }
+        }
+        
+        HeightRuler {
+            id: shelfHeightRuler
+
+            width: parent.width
+            height: 80
+
+            minHeight: 0
+            maxHeight: 12
+            step: 1
+
+            onCommitted: function(finalValue) {
+                if (controller.shelfHeight !== finalValue)
+                    controller.setShelfHeight(finalValue, false)
+            }
+        }
+        
+        Binding {
+            target: shelfHeightRuler
+            property: "value"
+            value: controller.shelfHeight
+            when: !shelfHeightRuler.dragging
         }
 
-        Text {
-            text: "3D Printer Height"
-            font.pixelSize: 14
-            color: Constants.textPrimaryColor
+        Row {
+            leftPadding: 8
+            bottomPadding: 8
+            Text {
+                text: "Workbench Height - "
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: controller.workbenchHeight
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
+            Text {
+                text: "\""
+                font.pixelSize: 16
+                color: Constants.textPrimaryColor
+            }
         }
+
 
         Rectangle {
-            id: printerHeightBar
-            width: parent.width
-            height: 10
+            id: workbenchHeightBar
+            anchors.rightMargin: 8
+            width: parent.width - 16
+            height: 12
             radius: 5
             color: Constants.cardBorderColor
+            anchors.right: parent.right
 
             Rectangle {
-                width: parent.width * (root.printerValue / 12)
+                width: parent.width * (controller.workbenchHeight / 12)
                 height: parent.height
                 radius: 5
                 color: Constants.primaryColor
             }
         }
+        
+        HeightRuler {
+            id: workbenchHeightRuler
 
-        Row {
-            spacing: 4
-            Text {
-                text: "Current state: "
-                font.pixelSize: 13
-                color: Constants.textSecondaryColor
-            }
-            Text {
-                text: root.printerStateText
-                font.pixelSize: 13
-                font.bold: true
-                color: Constants.textPrimaryColor
+            width: parent.width
+            height: 80
+
+            minHeight: 0
+            maxHeight: 12
+
+            onCommitted: function(finalValue) {
+                if (controller.workbenchHeight !== finalValue)
+                    controller.setWorkbenchHeight(finalValue, false)
             }
         }
-
-        Row {
-            width: parent.width
-            spacing: 16
-
-            TextField {
-                id: targetPrinterHeightField
-                width: parent.width * 0.62 - parent.spacing / 2
-                height: Constants.buttonHeight
-                placeholderText: "Enter target height (inches)"
-                color: Constants.textPrimaryColor
-                placeholderTextColor: Constants.textMutedColor
-                validator: DoubleValidator {
-                    bottom: 1
-                    top: 12
-                    decimals: 2
-                }
-
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
-
-            Button {
-                id: setPrinterHeightButton
-                text: "Set Target Height"
-                width: parent.width * 0.38 - parent.spacing / 2
-                height: Constants.buttonHeight
-                enabled: targetPrinterHeightField.text.length > 0
-                         && targetPrinterHeightField.acceptableInput
-                onClicked: root.setTargetPrinterHeightClicked(
-                               targetPrinterHeightField.text)
-
-                contentItem: Text {
-                    text: setPrinterHeightButton.text
-                    color: setPrinterHeightButton.enabled ? Constants.primaryColor : Constants.textPrimaryColor
-                    font.pixelSize: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.WordWrap
-                }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    color: Constants.cardBackgroundColor
-                    border.color: setPrinterHeightButton.enabled ? Constants.primaryColor : Constants.cardBorderColor
-                    border.width: 1
-                }
-            }
+        
+        Binding {
+            target: workbenchHeightRuler
+            property: "value"
+            value: controller.workbenchHeight
+            when: !workbenchHeightRuler.dragging
         }
     }
 }

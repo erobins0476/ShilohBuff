@@ -14,18 +14,18 @@ Rectangle {
     signal allUpClicked()
     signal addPresetClicked()
     signal modifyPresetsClicked()
-    // Fired only for real (non-action) rows — carries the saved heights
-    // straight through, so the Logic file doesn't have to look anything up.
-    signal presetActivated(int index, real monitorValue, real printerValue)
+    signal createPresetFromCurrent(string name)
+    signal presetSelected(string name, real monitorValue, real workbenchValue, real shelfValue)
 
-    property alias presetsModel: presetListModel
+    property string selectedPreset: ""
 
     Item {
         id: headerRow
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 24
+        anchors.margins: 20
+        anchors.rightMargin: 8
         height: 32
 
         Text {
@@ -37,30 +37,95 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
         }
 
-        Item {
-            width: 1
-            height: 4
-        }
-
-        Button {
-            id: modifyPresetsButton
-            text: "⋮"
-            width: 20
+        Rectangle {
+            id: addPresetButton
+            width: 32
             height: 32
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            onClicked: root.modifyPresetsClicked()
-            contentItem: Text {
-                text: modifyPresetsButton.text
+            radius: 100
+            anchors.right: modifyPresetsButton.left
+
+            color: addPresetButtonMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
+
+            Text {
+                text: "+"
                 color: Constants.textPrimaryColor
                 font.pixelSize: 32
-                font.bold: true
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
             }
-            background: Rectangle {
-                radius: Constants.buttonRadius
-                color: Constants.cardBackgroundColor
+
+            MouseArea {
+                id: addPresetButtonMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: form.namePresetModal.open()
+            }
+
+            ToolTip {
+                id: addTip
+                visible: addPresetButtonMouseArea.containsMouse
+                text: "Create Preset"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: addTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
+            }
+        }
+
+        Rectangle {
+            id: modifyPresetsButton
+            width: 32
+            height: 32
+            radius: 100
+            anchors.right: parent.right
+
+            color: modifyPresetsButtonMouseArea.containsMouse
+                ? Constants.cardBorderColor
+                : Constants.cardBackgroundColor
+
+            Text {
+                text: "⋮"
+                color: Constants.textPrimaryColor
+                font.pixelSize: 28
+                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenterOffset: -1
+            }
+
+            MouseArea {
+                id: modifyPresetsButtonMouseArea
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: form.presetsModal.open()
+            }
+            
+            ToolTip {
+                id: presetMenuTip
+                visible: modifyPresetsButtonMouseArea.containsMouse
+                text: "Edit Presets"
+                x: (parent.width - width) / 2
+                y: parent.height - 72
+
+                contentItem: Text {
+                    text: presetMenuTip.text
+                    font.pixelSize: 12
+                    color: Constants.textPrimaryColor
+                }
+                background: Rectangle {
+                    color: Constants.cardBorderColor
+                    radius: Constants.buttonRadius
+                }
             }
         }
     }
@@ -75,19 +140,20 @@ Rectangle {
         anchors.topMargin: 12
         clip: true
         spacing: 8
-        model: presetListModel
-
-        ScrollBar.vertical: ScrollBar {
-            policy: ScrollBar.AlwaysOn
-        }
+        model: controller.presets
 
         delegate: Rectangle {
+            readonly property bool isSelected: modelData.name === root.selectedPreset
             width: presetsListView.width
-            height: 54
+            height: Constants.buttonHeight + 8
             radius: Constants.buttonRadius
-            color: Constants.cardBackgroundColor
             border.color: Constants.cardBorderColor
             border.width: 1
+            color: isSelected
+                ? Qt.rgba(Constants.activeTintColor.r, Constants.activeTintColor.g, Constants.activeTintColor.b, 1)
+                : (presetItemMouseArea.containsMouse
+                    ? Constants.cardBorderColor
+                    : Constants.cardBackgroundColor)
 
             Column {
                 anchors.verticalCenter: parent.verticalCenter
@@ -96,28 +162,43 @@ Rectangle {
                 spacing: 2
 
                 Text {
-                    text: name
+                    text: modelData.name
                     color: Constants.textPrimaryColor
                     font.pixelSize: 14
                 }
             }
 
             MouseArea {
+                id: presetItemMouseArea
                 anchors.fill: parent
-                onClicked: root.onPresetActivated()
+                hoverEnabled: true
+                onClicked: controller.setPresetSelected(modelData.name)
             }
         }
-    }
 
-    // actionType is "" for a real, saved preset. Any other value marks
-    // the row as an action row instead of an applyable preset — the
-    // delegate above and the MouseArea handler both branch on it.
-    ListModel {
-        id: presetListModel
-        ListElement { name: "Active Monitor & Printer"; monitorValue: 12; printerValue: 12 }
-        ListElement { name: "Active Monitor"; monitorValue: 12; printerValue: 0 }
-        ListElement { name: "Active Printer"; monitorValue: 0; printerValue: 12 }
-        ListElement { name: "Clear Desk"; monitorValue: 0; printerValue: 0 }
-        ListElement { name: "+ Add Preset"; monitorValue: 0;   printerValue: 0 }
+        Rectangle {
+            anchors.left: presetsListView.left
+            anchors.right: presetsListView.right
+            anchors.bottom: presetsListView.bottom
+
+            height: 30
+
+            gradient: Gradient {
+                GradientStop {
+                    position: 0.0
+                    color: Qt.rgba(
+                        Constants.cardBackgroundColor.r,
+                        Constants.cardBackgroundColor.g,
+                        Constants.cardBackgroundColor.b,
+                        0
+                    )
+                }
+
+                GradientStop {
+                    position: 1.0
+                    color: Constants.cardBackgroundColor
+                }
+            }
+        }
     }
 }
