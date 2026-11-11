@@ -58,7 +58,7 @@ MODEL_URL = (
 # ---------------- Tunable thresholds ----------------
 FINGER_BEND_THRESHOLD = 60   # degrees; finger total bend below this = extended
 THUMB_BEND_THRESHOLD = 50    # degrees; thumb total bend below this = straight
-THUMB_REACH_THRESHOLD = 1.0  # thumb tip-to-pinky-knuckle / palm length
+THUMB_REACH_THRESHOLD = 0.5  # thumb tip-to-pinky-knuckle / palm length
 
 # Timing is in seconds, so it behaves the same at 5 fps or 30 fps
 HOLD_SECONDS = 0.5           # how long a gesture must be held to trigger

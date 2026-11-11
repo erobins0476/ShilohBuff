@@ -16,7 +16,7 @@ Popup {
     property int currentTab: 0               // 0 = General, 1 = Presets
     property string platformHand: "Right"    // hand chosen on the "Platform Select" row
 
-    readonly property var handOptions: ["None", "Right", "Left"]
+    readonly property var handOptions: ["None", "Right", "Left", "Both"]
     readonly property var platformHandOptions: ["Right", "Left"]
     readonly property var gestureOptions: ["None"].concat(controller.gestures)
     readonly property int contentInset: 12
@@ -343,7 +343,7 @@ Popup {
                     label: name
                     handValue: hand
                     gestureValue: gesture
-                    handModel: name === "Platform Select" ? root.platformHandOptions : root.handOptions
+                    handModel: name.includes("Platform Select") ? root.platformHandOptions : root.handOptions
                     gestureModel: root.gestureOptions
 
                     onEdited: function(field, value) {

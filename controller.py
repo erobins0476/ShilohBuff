@@ -132,13 +132,15 @@ class DeskController(QObject):
     def handleGesture(self, hands: dict):
         for hand, gesture in hands.items():
             for preset in self._presets:
-                if preset.get("hand") == hand and preset.get("gesture") == gesture:
-                    self.updateConsole(f"Gesture Detected: {preset['name']}", preset["name"])
+                if (preset.get("hand") == hand or preset.get("hand") == "Both") and preset.get("gesture") == gesture:
+                    key = hand + " " + gesture
+                    self.updateConsole(f"Gesture Detected: {hand} {gesture}", key)
                     self.setPresetSelected(preset["name"])
 
             for command in self._generalCommands:
-                if command.get("hand") == hand and command.get("gesture") == gesture:
-                    self.updateConsole(f"Gesture Detected: {command['name']}", command["name"])
+                if (command.get("hand") == hand or command.get("hand") == "Both") and command.get("gesture") == gesture:
+                    key = hand + " " + gesture
+                    self.updateConsole(f"Gesture Detected: {hand} {gesture}", key)
                     match (command["name"]):
                         case "Camera Toggle":
                             self.setCameraStatus(not self._cameraOnline)
