@@ -36,10 +36,11 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 # Must match a name shown by `ollama list`
 MODEL = os.environ.get("OLLAMA_MODEL", "hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M")
 TIMEOUT_SECONDS = 60     # the first question also loads the model, so allow time
-HISTORY_TURNS = 0        # recent question/answer pairs to remember (0 = off).
-                         # Memory lets follow-ups like "yes" work, but small
-                         # models tend to copy earlier answers, so it's off.
-HISTORY_SECONDS = 60     # forget the conversation after this long with no requests
+HISTORY_TURNS = 3        # question/answer pairs remembered within one
+                         # conversation (0 = no memory at all). Call
+                         # new_conversation() to forget everything; the voice
+                         # loop does that each time it wakes from sleep.
+HISTORY_SECONDS = 60     # also forget after this long with no requests
 
 BASE_DIR = Path(__file__).resolve().parent
 # The custom UI's files. Change these paths (or set PRESETS_FILE /
@@ -151,14 +152,15 @@ def _system_prompt(commands):
         f"Today is {now}.",
         "You are a helpful voice assistant. Your replies are read aloud, so "
         "keep them to one or two short, plain sentences, with no lists, "
-        "markdown, symbols, or emojis.",
+        "markdown, symbols, or emojis. Act like a dry, witty, and charismatic butler",
         "The user's words come from speech recognition and often contain "
         "mistakes. Guess what they most likely meant: for example \"present\", "
         "\"precept\" or \"pre set\" usually mean \"preset\", and \"to\", \"too\" "
         "or \"for\" may be the numbers two or four. If it most likely matches "
         "a command below, run it.",
-        "Treat every message as a new request. Never repeat an earlier reply "
-        "just because it is in the conversation.",
+        "Earlier messages are only context for follow-ups like \"what about "
+        "Germany?\". Always answer the newest message, and never repeat an "
+        "earlier reply.",
         "",
         "You can run these commands (name: what it does; example phrases):",
     ]
@@ -197,7 +199,7 @@ def _clean(text):
 
 # Words speech recognition produces when the user says "preset", and the
 # number words it produces for each number (including common mishearings).
-PRESET_WORDS = r"(?:preset|presets|present|presents|precept|pre set|pre-set|platform)"
+PRESET_WORDS = r"(?:preset|presets|present|presents|precept|pre set|pre-set|priests|platform)"
 SPOKEN_NUMBERS = {
     "One": ["one", "won", "1"], "Two": ["two", "to", "too", "2"],
     "Three": ["three", "3"], "Four": ["four", "for", "fore", "4"],
@@ -288,24 +290,23 @@ def ask(text):
     Returns (reply, action): reply is a string to speak, action is a command
     gesture name from the UI files, or None if no command was asked for.
     """
-    global _last_time
     commands = _load_commands()     # re-read so UI edits apply right away
+
+    # A new conversation if it's been a while since the last request
+    if time.monotonic() - _last_time > HISTORY_SECONDS:
+        _history.clear()
 
     # "preset <number>" is the most common command and the one speech
     # recognition garbles most, so handle it directly, without the LLM
     quick = _quick_match(text, commands)
     if quick:
-        _history.clear()
+        # Record it, so a follow-up like "now the other one" has context
+        reply, action = quick
+        _remember(text, json.dumps({"action": action, "reply": reply}))
         return quick
 
     names = [c["name"] for c in commands]
     system = _system_prompt(commands)
-
-    # A new conversation if it's been a while since the last request
-    now = time.monotonic()
-    if now - _last_time > HISTORY_SECONDS:
-        _history.clear()
-    _last_time = now
 
     try:
         content, reply, action = _call(system, _history, text, names)
@@ -319,15 +320,25 @@ def ask(text):
         print(f"LLM error: {e}")
         return FALLBACK, None
 
-    # Remember this exchange (keep only the last few turns)
+    _remember(text, content)
+    return reply, action
+
+
+def new_conversation():
+    """Forget the conversation, so the next request starts fresh."""
+    _history.clear()
+
+
+def _remember(text, content):
+    """Add one exchange to the history, keeping only the last few turns."""
+    global _last_time
+    _last_time = time.monotonic()
+    if HISTORY_TURNS <= 0:
+        _history.clear()
+        return
     _history.append({"role": "user", "content": text})
     _history.append({"role": "assistant", "content": content})
-    if HISTORY_TURNS > 0:
-        del _history[:-HISTORY_TURNS * 2]
-    else:
-        _history.clear()
-
-    return reply, action
+    del _history[:-HISTORY_TURNS * 2]
 
 
 def _previous_reply():

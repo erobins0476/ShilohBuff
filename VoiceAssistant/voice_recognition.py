@@ -31,6 +31,7 @@ List microphones:
 import json
 import os
 import queue
+import random
 import sys
 import time
 from pathlib import Path
@@ -56,6 +57,8 @@ WAKE_WORD = "computer"
 LISTEN_SECONDS = 5.0         # time to START asking after "Yes?" finishes
 MAX_QUESTION_SECONDS = 15.0  # hard limit for one question
 MIN_WORDS = 2                # shorter results are treated as noise
+FOLLOW_UP_SECONDS = 4.0      # keep listening this long after a reply, so a
+                             # follow-up needs no wake word (0 = off)
 
 
 def _clean(text):
@@ -82,7 +85,8 @@ def _partial_text(rec):
     return _clean(json.loads(rec.PartialResult()).get("partial", ""))
 
 
-def run(on_text, is_paused=lambda: False, on_wake=None):
+def run(on_text, is_paused=lambda: False, on_wake=None, on_interrupt=None,
+        on_new_conversation=None):
     """
     Listen forever. After the wake word, calls on_text(text) with the
     question that was asked.
@@ -90,6 +94,12 @@ def run(on_text, is_paused=lambda: False, on_wake=None):
     doesn't hear our own voice and react to it.
     on_wake() (optional) is called when the wake word is heard,
     e.g. to say "Yes?" so the user knows it's listening.
+    on_interrupt() (optional) is called if the wake word is said WHILE the
+    speaker is talking, e.g. to stop the audio. Without it, the mic is
+    ignored completely while talking.
+    on_new_conversation() (optional) is called when the wake word wakes it
+    from sleep, e.g. to make the LLM forget the previous conversation.
+    Follow-ups and interrupts keep the conversation going.
     """
     if not MODEL_PATH.is_dir():
         print(f"Vosk model not found at {MODEL_PATH}")
@@ -121,13 +131,29 @@ def run(on_text, is_paused=lambda: False, on_wake=None):
         started = 0.0       # when the question window opened
         deadline = 0.0      # give up if nothing has been said by then
         was_paused = False
+        window = LISTEN_SECONDS   # length of the current listening window
 
         while True:
             data = audio.get()
 
-            # Ignore the mic while a voice line is playing
+            # While a voice line is playing, only listen for the wake word
+            # (to interrupt), and ignore everything else
             if is_paused():
+                if not was_paused:
+                    wake_rec.Reset()
                 was_paused = True
+                if on_interrupt and wake_rec.AcceptWaveform(data):
+                    if WAKE_WORD in _result_text(wake_rec).split():
+                        print("Interrupted.")
+                        on_interrupt()
+                        was_paused = False
+                        asking = True
+                        if on_wake:
+                            on_wake()
+                        reset()
+                        started = time.monotonic()
+                        window = LISTEN_SECONDS
+                        deadline = started + window
                 continue
             if was_paused:
                 was_paused = False
@@ -135,7 +161,7 @@ def run(on_text, is_paused=lambda: False, on_wake=None):
                 if asking:
                     # Start the question window only after "Yes?" has finished
                     started = time.monotonic()
-                    deadline = started + LISTEN_SECONDS
+                    deadline = started + window
                 continue
 
             # ---------- Waiting for the wake word ----------
@@ -144,27 +170,51 @@ def run(on_text, is_paused=lambda: False, on_wake=None):
                     if WAKE_WORD in _result_text(wake_rec).split():
                         print("Wake word heard, listening for a question...")
                         asking = True
+                        if on_new_conversation:
+                            on_new_conversation()   # waking from sleep = fresh start
                         if on_wake:
                             on_wake()
                         reset()
                         started = time.monotonic()
-                        deadline = started + LISTEN_SECONDS
+                        window = LISTEN_SECONDS
+                        deadline = started + window
                 continue
 
             # ---------- Listening for a question ----------
             if open_rec.AcceptWaveform(data):
                 text = _result_text(open_rec)
                 words = text.split()
-                if words and words[0] == WAKE_WORD:   # said the wake word again
+                said_wake = bool(words) and words[0] == WAKE_WORD
+                if said_wake:                         # said the wake word again
                     words = words[1:]
                     text = " ".join(words)
+
+                if said_wake and not words:
+                    # Wake word alone while already listening (e.g. during
+                    # a follow-up): answer it and restart the full window,
+                    # but keep the conversation going
+                    print("Wake word heard, listening for a question...")
+                    if on_wake:
+                        on_wake()
+                    reset()
+                    started = time.monotonic()
+                    window = LISTEN_SECONDS
+                    deadline = started + window
+                    continue
 
                 if len(words) >= MIN_WORDS:
                     print(f'You: "{text}"')
                     on_text(text)
-                    # Back to waiting; drop anything recorded during the answer
-                    asking = False
+                    # Drop anything recorded during the answer
                     reset()
+                    if FOLLOW_UP_SECONDS > 0:
+                        # Stay awake briefly for a follow-up question
+                        print("(Listening for a follow-up...)")
+                        started = time.monotonic()
+                        window = FOLLOW_UP_SECONDS
+                        deadline = started + window
+                    else:
+                        asking = False
                 elif text and DEBUG_PRINT:
                     print(f'Heard (ignored, too short): "{text}"')
                 continue
@@ -174,7 +224,7 @@ def run(on_text, is_paused=lambda: False, on_wake=None):
             if now > started + MAX_QUESTION_SECONDS or (
                 now > deadline and not _partial_text(open_rec)
             ):
-                print("No question heard, going back to sleep.")
+                print(f'Going back to sleep. Say "{WAKE_WORD}" to wake me.')
                 asking = False
                 reset()
 
@@ -188,28 +238,37 @@ if __name__ == "__main__":
         # Only print what Vosk heard: no LLM, no speech
         def on_text(text):
             print(f"[no LLM] {text}")
-        on_wake, is_paused = None, (lambda: False)
+        on_wake, is_paused, on_interrupt = None, (lambda: False), None
+        new_conversation = None
     else:
-        # Full loop: voice in -> LLM -> command and/or Piper voice out
-        from llm import ask
-        from tts import speak, is_speaking as is_paused
-        from voice_actions import handle_gesture
+        # Full loop: voice in -> LLM -> command and/or Piper voice out.
+        # speak_async plays in the background, so the loop keeps listening
+        # and saying the wake word mid-answer cuts it off.
+        from llm import ask, new_conversation
+        from tts import speak_async, stop_speaking, is_speaking as is_paused
+
+        on_interrupt = stop_speaking
+
+        def run_action(name):
+            """Carry out a command (a gesture name like "Six").
+            TODO: call whatever moves the desk when this gesture is made."""
+            pass
 
         def on_wake():
-            speak("Yes?")
+            speak_async(random.choice(["Ready", "At your service", "I'm listening", "Yes?"]))
 
         def on_text(text):
             reply, action = ask(text)
             if action:
-                # Same handler gestures use. It plays its own voice line,
-                # so the LLM's confirmation is only printed, not spoken.
                 print(f"Action: {action}  ({reply})")
-                handle_gesture(action)
+                speak_async(reply)    # e.g. "Switching to Clear Desk."
+                run_action(action)
             else:
                 print(f"Assistant: {reply}")
-                speak(reply)
+                speak_async(reply)
 
     try:
-        run(on_text=on_text, is_paused=is_paused, on_wake=on_wake)
+        run(on_text=on_text, is_paused=is_paused, on_wake=on_wake,
+            on_interrupt=on_interrupt, on_new_conversation=new_conversation)
     except KeyboardInterrupt:
         print("Stopped with Ctrl+C")
