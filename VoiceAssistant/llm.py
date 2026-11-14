@@ -36,7 +36,11 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 # Must match a name shown by `ollama list`
 MODEL = os.environ.get("OLLAMA_MODEL", "hf.co/unsloth/Qwen3.5-2B-GGUF:Q4_K_M")
 TIMEOUT_SECONDS = 60     # the first question also loads the model, so allow time
-HISTORY_TURNS = 3        # question/answer pairs remembered within one
+KEEP_ALIVE = "60m"       # keep the model in memory this long after a request
+                         # (Ollama's default is 5 minutes; reloading is slow)
+SHOW_TIMING = True       # print how long each LLM answer took
+ASSISTANT_NAME = os.environ.get("ASSISTANT_NAME", "Computer")   # its name
+HISTORY_TURNS = 3        # question/answer pairs remembered within ONE
                          # conversation (0 = no memory at all). Call
                          # new_conversation() to forget everything; the voice
                          # loop does that each time it wakes from sleep.
@@ -150,12 +154,13 @@ def _system_prompt(commands):
     now = datetime.now().strftime("%A, %B %d, %Y, %I:%M %p")
     lines = [
         f"Today is {now}.",
-        "You are a helpful voice assistant. Your replies are read aloud, so "
+        f"Your name is {ASSISTANT_NAME}. You are a helpful voice assistant "
+        "built into a motorized desk. Your replies are read aloud, so "
         "keep them to one or two short, plain sentences, with no lists, "
-        "markdown, symbols, or emojis. Act like a dry, witty, and charismatic butler",
+        "markdown, symbols, or emojis.",
         "The user's words come from speech recognition and often contain "
         "mistakes. Guess what they most likely meant: for example \"present\", "
-        "\"precept\" or \"pre set\" usually mean \"preset\", and \"to\", \"too\" "
+        "\"precept\", \"priest\" or \"pre set\" usually mean \"preset\", and \"to\", \"too\" "
         "or \"for\" may be the numbers two or four. If it most likely matches "
         "a command below, run it.",
         "Earlier messages are only context for follow-ups like \"what about "
@@ -199,7 +204,7 @@ def _clean(text):
 
 # Words speech recognition produces when the user says "preset", and the
 # number words it produces for each number (including common mishearings).
-PRESET_WORDS = r"(?:preset|presets|present|presents|precept|pre set|pre-set|priests|platform)"
+PRESET_WORDS = r"(?:preset|presets|present|presents|precept|priest|priests|pre set|pre-set|platform)"
 SPOKEN_NUMBERS = {
     "One": ["one", "won", "1"], "Two": ["two", "to", "too", "2"],
     "Three": ["three", "3"], "Four": ["four", "for", "fore", "4"],
@@ -358,21 +363,7 @@ def _call(system, history, text, names):
     messages += history
     messages.append({"role": "user", "content": text})
 
-    payload = {
-        "model": MODEL,
-        "messages": messages,
-        "format": _response_format(names),  # force the JSON shape
-        "stream": False,            # wait for the whole answer
-        "think": False,             # skip step-by-step reasoning
-        "options": {"temperature": 0.2},   # steadier, more predictable picks
-    }
-    request = urllib.request.Request(
-        f"{OLLAMA_URL}/api/chat",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        content = json.load(response).get("message", {}).get("content", "")
+    content = _post(messages, _response_format(names))
     result = json.loads(content)
 
     reply = _clean(str(result.get("reply", "")))
@@ -384,6 +375,129 @@ def _call(system, history, text, names):
     return content, reply, action
 
 
+def _post(messages, response_format):
+    """Send messages to Ollama, forcing a JSON shape. Returns the raw JSON text."""
+    payload = {
+        "model": MODEL,
+        "messages": messages,
+        "format": response_format,  # force the JSON shape
+        "stream": False,            # wait for the whole answer
+        "think": False,             # skip step-by-step reasoning
+        "keep_alive": KEEP_ALIVE,   # keep the model loaded between requests
+        "options": {"temperature": 0.2},   # steadier, more predictable picks
+    }
+    request = urllib.request.Request(
+        f"{OLLAMA_URL}/api/chat",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    start = time.monotonic()
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        data = json.load(response)
+    content = data.get("message", {}).get("content", "")
+    if SHOW_TIMING:
+        # Ollama reports its times in nanoseconds
+        load = data.get("load_duration", 0) / 1e9
+        prompt = data.get("prompt_eval_duration", 0) / 1e9
+        gen = data.get("eval_duration", 0) / 1e9
+        tokens = data.get("eval_count", 0)
+        rate = tokens / gen if gen else 0
+        print(f"[LLM {time.monotonic() - start:.1f}s: load {load:.1f}s, "
+              f"reading prompt {prompt:.1f}s ({data.get('prompt_eval_count', 0)} tokens), "
+              f"writing {gen:.1f}s ({rate:.0f} tokens/s)]")
+    return content
+
+
+# ---------------- Always-listening commands ----------------
+# Speech heard WITHOUT the wake word goes to check_command(). It only ever
+# runs desk presets, and only when the speaker seems to be talking to the desk:
+#   1. Cheap filter (no LLM): the sentence must name a preset or a preset
+#      number. Everything else is ignored instantly.
+#   2. Clearly a command ("clear the desk", "can you switch to preset two",
+#      or a short phrase like "gaming setup")?  Run it.
+#   3. Otherwise a quick yes / no / unsure check by the LLM:
+#      yes -> run it, unsure -> ask "Did you want ...?", no -> ignore.
+
+# Starts that make a sentence an instruction ("can you ...", "switch to ...")
+REQUEST_START = re.compile(
+    r"^(?:(?:hey|okay|ok|please|so|now|and)\s+)*"
+    r"(?:can you|could you|would you|will you|please|go to|go|switch|change|"
+    r"set|activate|run|start|load|use|select|turn|put|bring|give me|let's|lets)\b"
+)
+SHORT_COMMAND_WORDS = 4      # this short and naming a preset = a command
+MAX_REQUEST_WORDS = 10       # longer "can you ..." sentences get the LLM check
+
+CHECK_PROMPT = (
+    "You are the listening filter of a voice-controlled motorized desk. "
+    "You hear everything said near the desk, including conversations with "
+    "other people, phone calls and TV. The words come from speech "
+    "recognition and may contain mistakes. Decide whether the speaker is "
+    "directly asking the desk to switch to the \"{label}\" preset right now.\n"
+    "Answer \"yes\" if it is an instruction or request to the desk.\n"
+    "Answer \"no\" if they are talking about the desk or the preset, talking "
+    "to someone else, describing something, or planning to do it later.\n"
+    "Answer \"unsure\" if you really cannot tell."
+)
+CHECK_FORMAT = {
+    "type": "object",
+    "properties": {"verdict": {"type": "string", "enum": ["yes", "no", "unsure"]}},
+    "required": ["verdict"],
+}
+
+
+def _sounds_like_command(text, label):
+    """True if the sentence is clearly an instruction, without asking the LLM."""
+    t = " ".join(re.findall(r"[a-z']+", text.lower()))
+    words = t.split()
+    if len(words) <= SHORT_COMMAND_WORDS:
+        return True                     # "clear desk", "preset two", "gaming mode"
+    if len(words) <= MAX_REQUEST_WORDS and REQUEST_START.match(t):
+        return True                     # "can you clear the desk please"
+    keys = _key_words(label)
+    if keys and words[0][:5] == keys[0]:
+        return True                     # starts with the preset: "clear the desk please"
+    return False
+
+
+def _classify(text, label):
+    """Ask the LLM whether this overheard sentence is meant for the desk."""
+    messages = [
+        {"role": "system", "content": CHECK_PROMPT.format(label=label)},
+        {"role": "user", "content": text},
+    ]
+    try:
+        return json.loads(_post(messages, CHECK_FORMAT)).get("verdict", "unsure")
+    except Exception as e:
+        print(f"LLM error: {e}")
+        return "unsure"                 # can't check -> ask the user
+
+
+def check_command(text):
+    """
+    For speech heard without the wake word. Returns None if it should be
+    ignored, otherwise a dict:
+        {"action": "Six", "reply": "Switching to Clear Desk.",
+         "confirm": False, "question": "Did you want Clear Desk?"}
+    confirm True means: ask the question first and only run it on a yes.
+    """
+    commands = _load_commands()
+    quick = _quick_match(text, commands)
+    if not quick:
+        return None                     # doesn't name a preset: ignore
+    reply, action = quick
+    label = next(c["label"] for c in commands if c["name"] == action)
+
+    verdict = "yes" if _sounds_like_command(text, label) else _classify(text, label)
+    if verdict == "no":
+        return None
+
+    new_conversation()                  # an overheard command starts fresh
+    if verdict == "yes":
+        _remember(text, json.dumps({"action": action, "reply": reply}))
+    return {"action": action, "reply": reply, "confirm": verdict != "yes",
+            "question": f"Did you want {label}?"}
+
+
 if __name__ == "__main__":
     print(f"Model: {MODEL} at {OLLAMA_URL}")
     print(f"Presets file:  {PRESETS_FILE}")
@@ -391,11 +505,21 @@ if __name__ == "__main__":
     for c in _load_commands():
         print(f"  {c['name']}: {c['description']}")
     print('Type something and press Enter. Empty line or "quit" to stop.')
+    print('Start a line with ~ to test it as OVERHEARD speech (no wake word).')
     try:
         while True:
             text = input("You: ").strip()
             if text == "" or text.lower() == "quit":
                 break
+            if text.startswith("~"):
+                result = check_command(text[1:].strip())
+                if result is None:
+                    print("[overheard] ignored")
+                elif result["confirm"]:
+                    print(f"[overheard] would ask: {result['question']}")
+                else:
+                    print(f"[overheard] [action] {result['action']}  ({result['reply']})")
+                continue
             reply, action = ask(text)
             if action:
                 print(f"[action] {action}")

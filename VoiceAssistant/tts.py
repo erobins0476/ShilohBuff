@@ -7,55 +7,128 @@ Usage from other scripts:
     speak_async("Hello")    # starts playing and returns right away
     stop_speaking()         # cuts off whatever is playing (for interrupts)
 
-Test on its own:
-    python tts.py
+Choosing the voice (for the UI):
+    from tts import list_voices, set_voice, get_voice
+    list_voices()                   # ["en_US-amy-medium", "en_US-lessac-medium", ...]
+    set_voice("en_US-amy-medium")   # used from the next spoken line on
+    get_voice()                     # "en_US-amy-medium"
+The choice is kept in memory only (nothing is written to disk), so the
+program starts with DEFAULT_VOICE each time unless the UI calls set_voice().
 
-The voice model lives inside the repo, next to this file:
-    VoiceAssistant/piper/en_US-lessac-medium.onnx
-    VoiceAssistant/piper/en_US-lessac-medium.onnx.json   <- required too
+Voices live in VoiceAssistant/piper/ as PAIRS of files:
+    en_US-lessac-medium.onnx
+    en_US-lessac-medium.onnx.json   <- required too
+Drop a new pair in that folder and it shows up in list_voices().
+
+Test on its own:
+    python tts.py                     # speak with the current voice
+    python tts.py --list              # show available voices
+    python tts.py en_US-amy-medium    # try a specific voice
 """
 
 import os
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import wave
 from pathlib import Path
 
 # ---------------- Paths (no editing needed) ----------------
-# Everything is found relative to this file, so the repo works
-# wherever it is cloned. Set PIPER_MODEL to override the model.
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = Path(
-    os.environ.get("PIPER_MODEL", BASE_DIR / "piper" / "en_US-lessac-medium.onnx")
-)
+VOICES_DIR = BASE_DIR / "piper"
+DEFAULT_VOICE = "en_US-lessac-medium"   # voice used until set_voice() is called
+# Setting PIPER_MODEL to a .onnx path forces that voice and ignores set_voice()
+FORCED_MODEL = os.environ.get("PIPER_MODEL")
 # ------------------------------------------------------------
 
 SYSTEM = platform.system()  # "Windows", "Darwin" (macOS) or "Linux"
 
-_voice = None
+_voice = None          # the loaded Piper voice
+_voice_name = None     # which voice is loaded
+_chosen = DEFAULT_VOICE  # voice picked with set_voice()
+_warned = set()
 _speaking = False      # True while a voice line is being generated
 _play_until = 0.0      # time when the current audio will finish
 _player = None         # audio player process (macOS / Linux)
 _file_index = 0        # alternate between two temp files
 
 
-def _get_voice():
-    """Load the Piper voice once and reuse it (loading is the slow part)."""
-    global _voice
-    if _voice is None:
-        from piper import PiperVoice  # pip install piper-tts
+# ---------------- Voice selection ----------------
 
-        if not MODEL_PATH.exists():
-            raise FileNotFoundError(f"Piper model not found: {MODEL_PATH}")
-        config = Path(str(MODEL_PATH) + ".json")
-        if not config.exists():
-            raise FileNotFoundError(f"Piper model config not found: {config}")
-        _voice = PiperVoice.load(str(MODEL_PATH), config_path=str(config))
+def _voice_path(name):
+    return VOICES_DIR / f"{name}.onnx"
+
+
+def list_voices():
+    """Names of all usable voices: .onnx files in piper/ that have their .onnx.json."""
+    if not VOICES_DIR.is_dir():
+        return []
+    return sorted(p.stem for p in VOICES_DIR.glob("*.onnx")
+                  if Path(str(p) + ".json").exists())
+
+
+def set_voice(name):
+    """Switch to another voice (by name, as list_voices() shows it).
+    It is loaded on the next spoken line. Returns False and keeps the
+    current voice if that name isn't installed in the piper folder."""
+    global _chosen
+    if name not in list_voices():
+        print(f'Voice "{name}" not found in {VOICES_DIR}')
+        return False
+    _chosen = name
+    return True
+
+
+def get_voice():
+    """The voice that is chosen (and used from the next spoken line)."""
+    return _chosen
+
+
+def current_voice():
+    """The voice that is actually loaded right now (None before first use)."""
+    return _voice_name
+
+
+def _load(path):
+    from piper import PiperVoice  # pip install piper-tts
+    config = Path(str(path) + ".json")
+    if not path.exists():
+        raise FileNotFoundError(f"Piper model not found: {path}")
+    if not config.exists():
+        raise FileNotFoundError(f"Piper model config not found: {config}")
+    return PiperVoice.load(str(path), config_path=str(config))
+
+
+def _get_voice():
+    """The Piper voice to speak with, switching if set_voice() picked another."""
+    global _voice, _voice_name
+    if FORCED_MODEL:
+        if _voice is None:
+            _voice, _voice_name = _load(Path(FORCED_MODEL)), Path(FORCED_MODEL).stem
+        return _voice
+
+    wanted = _chosen
+    if wanted == _voice_name and _voice is not None:
+        return _voice
+    if wanted in list_voices():
+        print(f"Loading voice: {wanted}")
+        _voice, _voice_name = _load(_voice_path(wanted)), wanted
+        return _voice
+
+    # Chosen voice isn't installed: keep talking with what we have
+    if wanted not in _warned:
+        _warned.add(wanted)
+        print(f'Voice "{wanted}" not found in {VOICES_DIR}; '
+              f"using {_voice_name or DEFAULT_VOICE} instead.")
+    if _voice is None:
+        _voice, _voice_name = _load(_voice_path(DEFAULT_VOICE)), DEFAULT_VOICE
     return _voice
 
+
+# ---------------- Playback ----------------
 
 def _player_command(path):
     """The command-line audio player to use on macOS / Linux, or None."""
@@ -143,11 +216,16 @@ def speak(text):
 
 
 if __name__ == "__main__":
-    config = Path(str(MODEL_PATH) + ".json")
-    for p in (MODEL_PATH, config):
-        print(("OK      " if p.exists() else "MISSING ") + str(p))
-    speak("Hello")
-    speak_async("This sentence gets cut off halfway through, as an interrupt test.")
-    time.sleep(1.5)
-    stop_speaking()
-    print("Stopped early. Done.")
+    voices = list_voices()
+    if "--list" in sys.argv:
+        print(f"Voices in {VOICES_DIR}:")
+        for v in voices:
+            print(f"  {v}{'   <- default' if v == DEFAULT_VOICE else ''}")
+        sys.exit()
+
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if args and not set_voice(args[0]):
+        sys.exit()
+    print(f"Available voices: {', '.join(voices) or 'none found'}")
+    speak("Hello. This is how I sound.")
+    print(f"Spoke with: {current_voice()}")
