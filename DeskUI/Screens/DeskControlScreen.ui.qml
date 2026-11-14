@@ -10,7 +10,9 @@ Rectangle {
     id: root
     color: Constants.pageBackgroundColor
 
-    property string deskName: "Gideon's Desk"
+
+    property var settings: controller.settings
+    property string deskName: settings["Desk Name"]
     property string dateText: "-------------"
     property string timeText: "--:--:-- AM"
 
@@ -129,7 +131,7 @@ Rectangle {
                         id: settingsButtonMouseArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: form.settingsModal.open()
+                        onClicked: root.settingsModal.open()
                     }
                 }
 

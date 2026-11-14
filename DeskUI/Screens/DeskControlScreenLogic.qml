@@ -90,31 +90,10 @@ DeskControlScreen {
         }
     }
 
-    // Settings Panel
     Connections {
         target: form.settingsModal
-
-        function setSettings(newDeskName, newVolume) {
-            form.deskName = newDeskName 
-        }
-        function onSpeakerClicked() {
-            console.log("Set Speaker Volume clicked")
-        }
-    }
-
-    Settings {
-        id: appSettings
-        category: "desk"
-        property string deskName: "Gideon's Desk"
-    }
-
-    Component.onCompleted: form.deskName = appSettings.deskName
-
-    Connections {
-        target: form.settingsModal
-        function onSaved(name) {
-            appSettings.deskName = name
-            form.deskName = name
+        function onSaved(newAssistantName, newAssistantModel, newDeskName, newVolume) {
+            controller.setSettings(newAssistantName, newAssistantModel, newDeskName, newVolume)
         }
     }
 
