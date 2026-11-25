@@ -46,7 +46,7 @@ Rectangle {
             Rectangle {
                 id: historyButton
                 width: parent.width / 2 - parent.spacing / 2
-                height: Constants.buttonHeight * 1.25
+                height: Constants.buttonHeight * 1.5
                 radius: Constants.buttonRadius
                 border.color: Constants.cardBorderColor
                 border.width: 1
@@ -81,7 +81,7 @@ Rectangle {
             Rectangle {
                 id: gesturesButton
                 width: parent.width / 2 - parent.spacing / 2
-                height: Constants.buttonHeight * 1.25
+                height: Constants.buttonHeight * 1.5
                 radius: Constants.buttonRadius
                 border.color: Constants.cardBorderColor
                 border.width: 1
@@ -114,85 +114,10 @@ Rectangle {
             }
         }
 
-        Row {
-            spacing: 8
-            width: parent.width
-
-            Rectangle {
-                id: voiceButton
-                width: parent.width / 2 - parent.spacing / 2
-                height: Constants.buttonHeight * 1.25
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: voiceButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Voice Command Center"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                        width: 125
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                }
-
-                MouseArea {
-                    id: voiceButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.viewHistoryClicked()
-                }
-            }
-            
-            Rectangle {
-                id: assistantButton
-                width: parent.width / 2 - parent.spacing / 2
-                height: Constants.buttonHeight * 1.25
-                radius: Constants.buttonRadius
-                border.color: Constants.cardBorderColor
-                border.width: 1
-                color: assistantButtonMouseArea.containsMouse
-                    ? Constants.cardBorderColor
-                    : Constants.cardBackgroundColor
-
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.leftMargin: 12
-                    spacing: 2
-
-                    Text {
-                        text: "Customize            Assistant"
-                        color: Constants.textPrimaryColor
-                        font.pixelSize: 14
-                        width: 150
-                        wrapMode: Text.WordWrap
-                        horizontalAlignment: Text.AlignHCenter
-                    }
-                }
-
-                MouseArea {
-                    id: assistantButtonMouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: root.viewHistoryClicked()
-                }
-            }   
-        }
-
         Rectangle {
             id: consoleBox 
             width: parent.width
-            height: parent.height * 0.59
+            height: parent.height * 0.72
             radius: Constants.buttonRadius
             color: Constants.cardBackgroundColor
             border.color: Constants.cardBorderColor

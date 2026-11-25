@@ -10,6 +10,13 @@ defaultGeneralCommands = [
     {"name": "Workbench Platform Select", "hand": "None", "gesture": "None"} 
 ]
 
+defaultSettings = {
+    "Assistant Name": "Computer",
+    "Assistant Model": "American Woman",
+    "Desk Name": "Gideon's Desk",
+    "Volume": 0,
+}
+
 class DeskController(QObject):
     # Accessory Activity
     cameraOnline = Signal(bool)
@@ -25,6 +32,8 @@ class DeskController(QObject):
     # Preset Signals
     presetSelected = Signal(str)
     presetsUpdated = Signal()
+
+    settingsUpdated = Signal()
 
     # Console String
     console = Signal(str, str)
@@ -42,6 +51,23 @@ class DeskController(QObject):
         self._workbenchHeight = 0.0
         self._shelfHeight = 0.0
         self._emergencyStop = False
+        self._settings = self._loadSettings()
+
+    def _loadSettings(self):
+        settings = dict(defaultSettings)
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")) as settingsFile:
+                loaded = json.load(settingsFile)
+            if isinstance(loaded, dict):
+                settings.update(loaded)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+        return settings
+        
+    def _saveSettings(self):
+        with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"), "w") as f:
+            json.dump(self._settings, f, indent=2)
+        self.presetsUpdated.emit()
 
     def _loadPresets(self):
         try:
@@ -49,12 +75,6 @@ class DeskController(QObject):
                 return json.load(presetFile)
         except (FileNotFoundError, json.JSONDecodeError):
             return []
-
-    @Slot(result="QVariantList")
-    def loadPresets(self):
-        self._presets = self._loadPresets()
-        self.presetsUpdated.emit()
-        return self._presets
 
     def _savePresets(self):
         with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets.json"), "w") as f:
@@ -291,6 +311,22 @@ class DeskController(QObject):
         if stop:
             self.updateConsole("Emergency Stop Activated", "Stop")
             # Stop motors
+
+    # Settings
+    @Property("QVariantMap", notify=settingsUpdated)
+    def settings(self):
+        return self._settings
+
+    @Slot(str, str, str, int)
+    def setSettings(self, newAssistantName, newAssistantModel, newDeskName, newVolume):
+        self._settings = {
+            "Assistant Name": newAssistantName,
+            "Assistant Model": newAssistantModel,
+            "Desk Name": newDeskName,
+            "Volume": newVolume,
+        }
+        self._saveSettings()
+        self.settingsUpdated.emit()
 
     def updateConsole(self, message: str, key: str):
         self.console.emit(message, key)

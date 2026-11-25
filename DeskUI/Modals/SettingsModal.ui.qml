@@ -13,24 +13,22 @@ Popup {
     width: 640
     height: 440
     padding: 20
-        
-    signal setDeskNameClicked
-    signal speakerClicked
-    signal openSettingsClicked
 
-    signal saved(string deskName)
+    signal saved(string assistantName, string assistantModel, string deskName, int volume)
 
     function save() {
-        var name = targetDeskName.text.trim()
-        if (name !== "")
-            root.saved(name)
+        var newAssistantName = targetAssistantName.text.trim()
+        var newDeskName = targetDeskName.text.trim()
+        root.saved(newAssistantName, assistantModelCombo.selected, newDeskName, volumeSlider.value)
         root.close()
     }
 
     onAboutToShow: {
-        var v = controller.systemVolume()
-        if (v >= 0)
-            volumeSlider.value = v
+        var settings = controller.settings
+        targetAssistantName.text = settings["Assistant Name"]
+        root.selectedVoice = settings["Assistant Model"]
+        targetDeskName.text = settings["Desk Name"]
+        volumeSlider.value = settings["Volume"]
     }
 
     Overlay.modal: Rectangle { color: "#99000000" }
@@ -39,6 +37,88 @@ Popup {
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 } }
     exit:  Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 150 } }
+    
+    readonly property var voiceOptions: ["American Woman", "American Man", "British Woman", "British Man"]
+    property string selectedVoice: "American Woman"
+
+    component StyledCombo: ComboBox {
+        id: combo
+        property string selected: ""
+        implicitHeight: Constants.buttonHeight - 8
+        font.pixelSize: 14
+
+        function syncIndex() {
+            var i = find(selected)
+            currentIndex = i >= 0 ? i : 0
+        }
+        onSelectedChanged: syncIndex()
+        onModelChanged: syncIndex()
+        Component.onCompleted: syncIndex()
+
+        background: Rectangle {
+            radius: Constants.buttonRadius
+            color: combo.hovered ? Constants.cardBorderColor : Constants.cardBackgroundColor
+            border.color: combo.visualFocus ? Constants.primaryColor : Constants.cardBorderColor
+            border.width: 1
+        }
+
+        contentItem: Text {
+            leftPadding: 10
+            rightPadding: 26
+            text: combo.displayText
+            font: combo.font
+            color: combo.displayText === "None" ? Constants.textMutedColor : Constants.textPrimaryColor
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+
+        indicator: Text {
+            x: combo.width - width - 10
+            y: (combo.height - height) / 2
+            text: "\u25BE"
+            font.pixelSize: 12
+            color: Constants.textMutedColor
+        }
+
+        delegate: ItemDelegate {
+            id: optionRow
+            width: combo.width
+            height: 30
+            highlighted: combo.highlightedIndex === index
+
+            contentItem: Text {
+                text: modelData
+                font: combo.font
+                color: Constants.textPrimaryColor
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 4
+            }
+            background: Rectangle {
+                color: optionRow.highlighted ? Constants.cardBorderColor : "transparent"
+                radius: 4
+            }
+        }
+
+        popup: Popup {
+            y: combo.height + 2
+            width: combo.width
+            implicitHeight: Math.min(contentItem.implicitHeight + 2, 220)
+            padding: 1
+
+            contentItem: ListView {
+                clip: true
+                implicitHeight: contentHeight
+                model: combo.popup.visible ? combo.delegateModel : null
+                currentIndex: combo.highlightedIndex
+                ScrollBar.vertical: ScrollBar { }
+            }
+            background: Rectangle {
+                color: Constants.cardBackgroundColor
+                border.color: Constants.cardBorderColor
+                radius: Constants.buttonRadius
+            }
+        }
+    }
 
     background: Rectangle {
         color: Constants.cardBackgroundColor
@@ -48,7 +128,7 @@ Popup {
     }
 
     contentItem: ColumnLayout {
-        spacing: 16
+        spacing: 20
 
         RowLayout {
             Layout.fillWidth: true
@@ -88,10 +168,11 @@ Popup {
             Layout.leftMargin: root.contentInset
             Layout.rightMargin: root.contentInset + 4
             Layout.fillWidth: true
-            spacing: 16
+            spacing: 12
 
+            
             Text {
-                text: "Set Desk Name"
+                text: "Set Assistant Name"
                 font.pixelSize: 14
                 font.bold: true
                 color: Constants.textPrimaryColor
@@ -99,13 +180,12 @@ Popup {
 
             Row {
                 Layout.fillWidth: true
-                spacing: 8
 
                 TextField {
-                    id: targetDeskName
+                    id: targetAssistantName
                     width: parent.width
-                    height: Constants.buttonHeight
-                    placeholderText: "Enter new desk name"
+                    height: Constants.buttonHeight - 8
+                    placeholderText: "Enter new assistant name"
                     color: Constants.textPrimaryColor
                     placeholderTextColor: Constants.textMutedColor
                     horizontalAlignment: Text.AlignLeft
@@ -123,28 +203,73 @@ Popup {
             }
 
             Text {
-                text: "Set Speaker Volume"
+                text: "Choose Assistant Voice Model"
                 font.pixelSize: 14
                 font.bold: true
                 color: Constants.textPrimaryColor
-                Layout.topMargin: 8
+            }
+            
+            StyledCombo {
+                id: assistantModelCombo
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                model: root.voiceOptions
+                selected: root.selectedVoice
+                onActivated: function(i) { root.selectedVoice = currentText }
+            }
+
+            Text {
+                text: "Set Desk Name"
+                font.pixelSize: 14
+                font.bold: true
+                color: Constants.textPrimaryColor
+            }
+
+            Row {
+                Layout.fillWidth: true
+
+                TextField {
+                    id: targetDeskName
+                    width: parent.width
+                    height: Constants.buttonHeight - 8
+                    placeholderText: "Enter new desk name"
+                    color: Constants.textPrimaryColor
+                    placeholderTextColor: Constants.textMutedColor
+                    horizontalAlignment: Text.AlignLeft
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    onAccepted: root.save()
+
+                    background: Rectangle {
+                        radius: Constants.buttonRadius
+                        color: Constants.cardBackgroundColor
+                        border.color: Constants.cardBorderColor
+                        border.width: 1
+                    }
+                }
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 12
+
+                Text {
+                    text: "Set Speaker Volume"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: Constants.textPrimaryColor
+                    Layout.rightMargin: 16
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
                 Item {
                     id: volumeSlider
                     Layout.fillWidth: true
                     Layout.preferredHeight: 32
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.rightMargin: 8
 
                     property int from: 0
                     property int to: 100
                     property int value: 50
-                    signal committed(int level)
-                    onCommitted: function(level) { controller.setSystemVolume(level) }
 
                     Rectangle {
                         id: track
@@ -185,38 +310,6 @@ Popup {
                         }
                     }
 
-                    // Value bubble that floats above the handle
-                    Rectangle {
-                        id: bubble
-                        width: Math.max(32, bubbleText.implicitWidth + 16)
-                        height: 22
-                        radius: 6
-                        color: Constants.textPrimaryColor
-                        x: handle.x + handle.width / 2 - width / 2
-                        y: handle.y - height - 8
-                        opacity: (dragArea.pressed || dragArea.containsMouse) ? 1 : 0
-
-                        Behavior on opacity { NumberAnimation { duration: 120 } }
-
-                        Rectangle {                              // little pointer under the bubble
-                            width: 8
-                            height: 8
-                            rotation: 45
-                            color: parent.color
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: parent.height - 4
-                        }
-
-                        Text {
-                            id: bubbleText
-                            anchors.centerIn: parent
-                            text: volumeSlider.value
-                            color: Constants.cardBackgroundColor
-                            font.pixelSize: 12
-                            font.bold: true
-                        }
-                    }
-
                     MouseArea {
                         id: dragArea
                         anchors.fill: parent
@@ -232,8 +325,14 @@ Popup {
 
                         onPressed: function(mouse) { update(mouse.x) }
                         onPositionChanged: function(mouse) { if (pressed) update(mouse.x) }
-                        onReleased: volumeSlider.committed(volumeSlider.value)
                     }
+                }
+
+                Text {
+                    text: volumeSlider.value + "%"
+                    font.pixelSize: 14
+                    color: Constants.textPrimaryColor
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Item {
@@ -241,6 +340,7 @@ Popup {
                     Layout.preferredWidth: 22
                     Layout.preferredHeight: 22
                     Layout.alignment: Qt.AlignVCenter
+                    Layout.rightMargin: 8
                     opacity: volumeSlider.value === 0 ? 0.4 : 1.0
 
                     Shape {
@@ -262,23 +362,21 @@ Popup {
                     }
                 }
             }
-
-            Item {
-                Layout.fillHeight: true
-            }
-
+            
+            Item { Layout.fillHeight: true }
+            
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Constants.buttonHeight
+                Layout.preferredHeight: Constants.buttonHeight - 8
+                Layout.bottomMargin: 8
 
-                Item {
-                    Layout.fillWidth: true
-                }
+
+                Item { Layout.fillWidth: true }
 
                 Rectangle {
                     id: settingsButton
                     Layout.preferredWidth: parent.width * 0.25
-                    Layout.preferredHeight: Constants.buttonHeight
+                    Layout.preferredHeight: Constants.buttonHeight - 8
                     radius: Constants.buttonRadius
                     border.color: Constants.cardBorderColor
                     border.width: 1
