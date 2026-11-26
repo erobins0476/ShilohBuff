@@ -15,6 +15,9 @@ DeskControlScreen {
             form.voiceGesturePanel.consoleModel.insert(0, { message: text, key: key })
         }
 
+        function onHistory(text, timestamp, key) {
+             form.commandHistoryModal.historyModel.insert(0, {message: text, timestamp: timestamp, key: key})
+        }
     }
     
     // Header and Footer
@@ -33,9 +36,6 @@ DeskControlScreen {
 
         function onViewHistoryClicked() {
             console.log("View Command History clicked")
-        }
-        function onVoiceCommandsClicked() {
-            console.log("Voice Commands clicked")
         }
     }
 

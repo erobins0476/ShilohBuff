@@ -14,7 +14,6 @@ Rectangle {
     property string selectedPreset: "Preset 2"
 
     signal viewHistoryClicked
-    signal voiceCommandsClicked
     signal presetSelected(string name)
     
     property alias consoleModel: consoleListModel
@@ -74,7 +73,7 @@ Rectangle {
                     id: historyButtonMouseArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.viewHistoryClicked()
+                    onClicked: form.commandHistoryModal.open()
                 }
             }
 

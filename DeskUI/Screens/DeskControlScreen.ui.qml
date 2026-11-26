@@ -24,11 +24,13 @@ Rectangle {
     property alias presetsModal: presetsModal
     property alias settingsModal: settingsModal
     property alias namePresetModal: namePresetModal
+    property alias commandHistoryModal: commandHistoryModal
 
     GestureControlCenter { id: gestureControlCenter }
     PresetsModal { id: presetsModal }
     SettingsModal { id: settingsModal }
     NamePresetModal { id: namePresetModal }
+    CommandHistoryModal { id: commandHistoryModal }
 
     Column {
         anchors.fill: parent
@@ -341,43 +343,40 @@ Rectangle {
                         onClicked: controller.setAssistantStatus(!controller.assistantStatus)
                     }
                 }
-
             }
 
-
-            Button {
+            Rectangle {
                 id: emergencyStopButton
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.bottom: parent.bottom
-                anchors.margins: 10
-                onClicked: root.emergencyStopClicked()
+                width: 124
+                height: Constants.buttonHeight / 2
+                radius: Constants.buttonRadius
+                border.color: Constants.dangerColor
+                border.width: 1
+                color: Constants.dangerColor
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.leftMargin: 12
+                    spacing: 2
 
-                contentItem: Text {
-                    text: " Emergency Stop "
-                    color: Constants.textPrimaryColor
-                    font.pixelSize: 13
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                    Text {
+                        text: "Emergency Stop"
+                        color: Constants.textPrimaryColor
+                        font.bold: true
+                        font.pixelSize: 14
+                    }
                 }
-                background: Rectangle {
-                    radius: Constants.buttonRadius
-                    // Emergency stop stays this exact red no matter what theme
-                    // the rest of the app uses.
-                    color: Constants.dangerColor
-                }
-            }
 
-            Text {
-                text: root.timeText
-                font.pixelSize: 15
-                font.family: Constants.font.family
-                color: Constants.textPrimaryColor
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.right: parent.right
-                anchors.rightMargin: 28
+                MouseArea {
+                    id: emergencyStopButtonMouseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: controller.setEmergencyStop()
+                }
             }
         }
     }
 }
+         

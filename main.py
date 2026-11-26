@@ -1,4 +1,5 @@
-import os, sys, threading, queue, time, json
+import os, sys, threading, queue, time
+from datetime import datetime
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -63,7 +64,7 @@ class AssistantService(Service):
 
 def loadGestures():
     gestures = []
-    for g in gesture_recognition.GESTURES:
+    for g in gesture_recognition.RECORD_LABELS:
         gestures.append(g)
     return gestures
 
@@ -98,6 +99,7 @@ def main():
     engine.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "DeskUI", "App.qml"))
 
     controller.updateConsole("System Online", "Online")
+    controller.updateHistory("System Online", datetime.now().strftime("%I:%M:%S %p"), "Online")
 
     return app.exec()
 
