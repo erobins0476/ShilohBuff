@@ -150,12 +150,13 @@ class DeskController(QObject):
             for d in defaultGeneralCommands]
 
     def handleGesture(self, hands: dict):
-        for hand, gesture in hands.items():
+        for hand, gesture, direction, movement in hands.items():
             for preset in self._presets:
                 if (preset.get("hand") == hand or preset.get("hand") == "Both") and preset.get("gesture") == gesture:
-                    key = hand + " " + gesture
-                    self.updateConsole(f"Gesture Detected: {hand} {gesture}", key)
-                    self.setPresetSelected(preset["name"])
+                    if (preset.get("direction") == direction or preset.get("direction") == "None"):
+                        key = hand + " " + gesture
+                        self.updateConsole(f"Gesture Detected: {hand} {gesture}", key)
+                        self.setPresetSelected(preset["name"])
 
             for command in self._generalCommands:
                 if (command.get("hand") == hand or command.get("hand") == "Both") and command.get("gesture") == gesture:
