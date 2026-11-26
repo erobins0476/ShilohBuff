@@ -9,16 +9,18 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 640
-    height: 440
+    width: 800
+    height: 480
     padding: 20
 
     property int currentTab: 0               // 0 = General, 1 = Presets
     property string platformHand: "Right"    // hand chosen on the "Platform Select" row
 
-    readonly property var handOptions: ["None", "Right", "Left", "Both"]
+    readonly property var handOptions: ["None", "Right", "Left", "Either", "Both"]
     readonly property var platformHandOptions: ["Right", "Left"]
     readonly property var gestureOptions: ["None"].concat(controller.gestures)
+    readonly property var directionOptions: ["None", "Up", "Down", "Left", "Right", "Forward", "Backward"]
+    readonly property var twoHandedGestures: ["Heart", "Pray", "Fingertips Touching", "W", "Fist In Hand", "Timeout"]
     readonly property int contentInset: 12
 
     Overlay.modal: Rectangle { color: "#99000000" }
@@ -45,6 +47,8 @@ Popup {
                 name: g[i].name,
                 hand: g[i].hand,
                 gesture: g[i].gesture,
+                direction: g[i].direction || "None",
+                movement: g[i].movement || "None"
             })
             if (g[i].name === "Platform Select")
                 platformHand = g[i].hand
@@ -56,7 +60,9 @@ Popup {
             presetModel.append({
                 name: p[j].name,
                 hand: p[j].hand || "None",
-                gesture: p[j].gesture || "None"
+                gesture: p[j].gesture || "None",
+                direction: p[j].direction || "None",
+                movement: p[j].movement || "None"
             })
         }
     }
@@ -75,6 +81,27 @@ Popup {
         presetModel.setProperty(i, field, value)
         var r = presetModel.get(i)
         controller.setPresetGesture(r.name, r.hand, r.gesture)
+    }
+
+    function isTwoHanded(g) { return twoHandedGestures.indexOf(g) >= 0 }
+
+    function autoHand(gesture, hand, handModel) {
+        var target = hand
+        if (isTwoHanded(gesture))
+            target = "Both"
+        else if (gesture !== "None" && hand === "Both")
+            target = "Either"
+        return handModel.indexOf(target) >= 0 ? target : hand
+    }
+
+    function applyEdit(model, index, field, value, handModel) {
+        model.setProperty(index, field, value)
+        if (field === "gesture") {
+            model.setProperty(index, "hand", autoHand(value, model.get(index).hand, handModel))
+            if (isTwoHanded(value))
+                model.setProperty(index, "direction", "None")   // pointing angle doesn't apply to pairs
+        }
+        return model.get(index)
     }
 
     // Components
@@ -161,7 +188,10 @@ Popup {
         id: row
         property string label: ""
         property string handValue: "None"
-        property string gestureValue: "None"
+        property string gestureValue: "None"        
+        property string directionValue: "None"
+        property string movementValue: "None"
+        property bool twoHanded: false
         property var handModel: []
         property var gestureModel: []
         signal edited(string field, string value)
@@ -192,7 +222,7 @@ Popup {
             }
 
             StyledCombo {
-                Layout.preferredWidth: 110
+                Layout.preferredWidth: 80
                 Layout.alignment: Qt.AlignVCenter
                 model: row.handModel
                 selected: row.handValue
@@ -200,11 +230,29 @@ Popup {
             }
 
             StyledCombo {
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 160
                 Layout.alignment: Qt.AlignVCenter
                 model: row.gestureModel
                 selected: row.gestureValue
                 onActivated: function(i) { row.edited("gesture", currentText) }
+            }
+
+            StyledCombo {
+                Layout.preferredWidth: 80
+                Layout.alignment: Qt.AlignVCenter
+                enabled: !row.twoHanded
+                opacity: enabled ? 1 : 0.4
+                model: root.directionOptions
+                selected: row.directionValue
+                onActivated: function(i) { row.edited("direction", currentText) }
+            }
+
+            StyledCombo {
+                Layout.preferredWidth: 80
+                Layout.alignment: Qt.AlignVCenter
+                model: root.directionOptions
+                selected: row.movementValue
+                onActivated: function(i) { row.edited("movement", currentText) }
             }
         }
     }
@@ -304,15 +352,29 @@ Popup {
             }
             Text {
                 text: "Hand"
-                Layout.preferredWidth: 110
+                Layout.preferredWidth: 100
                 leftPadding: 28
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
             Text {
                 text: "Gesture"
-                Layout.preferredWidth: 150
+                Layout.preferredWidth: 135
                 leftPadding: 40
+                font.pixelSize: 12
+                color: Constants.textMutedColor
+            }
+            Text {
+                text: "Angle"
+                Layout.preferredWidth: 70
+                leftPadding: 28
+                font.pixelSize: 12
+                color: Constants.textMutedColor
+            }
+            Text {
+                text: "Movement"
+                Layout.preferredWidth: 110
+                leftPadding: 28
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
@@ -337,19 +399,24 @@ Popup {
                     required property int index
                     required property string name
                     required property string hand
-                    required property string gesture
+                    required property string gesture                    
+                    required property string direction
+                    required property string movement
 
                     width: generalList.width - 12
                     label: name
                     handValue: hand
-                    gestureValue: gesture
+                    gestureValue: gesture                    
+                    directionValue: direction
+                    movementValue: movement
+                    twoHanded: root.isTwoHanded(gesture)
                     handModel: name.includes("Platform Select") ? root.platformHandOptions : root.handOptions
                     gestureModel: root.gestureOptions
 
                     onEdited: function(field, value) {
-                        generalModel.setProperty(index, field, value)
-                        var r = generalModel.get(index)
-                        controller.setGestureCommand(r.name, r.hand, r.gesture, false)
+                        var r = root.applyEdit(generalModel, index, field, value, handModel)
+                        controller.setGestureCommand(r.name, r.hand, r.gesture,
+                            r.direction, r.movement, false)
                     }
                 }
             }
@@ -366,19 +433,24 @@ Popup {
                     required property int index
                     required property string name
                     required property string hand
-                    required property string gesture
+                    required property string gesture                    
+                    required property string direction
+                    required property string movement
 
                     width: presetList.width - 12
                     label: name
                     handValue: hand
                     gestureValue: gesture
                     handModel: root.handOptions
-                    gestureModel: root.gestureOptions
+                    gestureModel: root.gestureOptions                    
+                    directionValue: direction
+                    movementValue: movement
+                    twoHanded: root.isTwoHanded(gesture)
 
                     onEdited: function(field, value) {
-                        presetModel.setProperty(index, field, value)
-                        var r = presetModel.get(index)
-                        controller.setGestureCommand(r.name, r.hand, r.gesture, true)
+                        var r = root.applyEdit(presetModel, index, field, value, handModel)
+                        controller.setGestureCommand(r.name, r.hand, r.gesture,
+                            r.direction, r.movement, true)
                     }
                 }
             }

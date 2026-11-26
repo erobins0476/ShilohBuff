@@ -1,32 +1,93 @@
 [
   {
-    "name": "Camera Toggle",
+    "name": "Emergency Stop",
     "hand": "None",
-    "gesture": "None"
+    "gesture": "None",
+    "direction": "None",
+    "movement": "None"
+  },
+  {
+    "name": "Camera Toggle",
+    "hand": "Both",
+    "gesture": "Timeout",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Microphone Toggle",
     "hand": "Left",
-    "gesture": "Middle"
+    "gesture": "Middle",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Assistant Toggle",
     "hand": "Left",
-    "gesture": "Guns Up"
+    "gesture": "Guns Up",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Monitor Platform Select",
-    "hand": "None",
-    "gesture": "None"
+    "hand": "Left",
+    "gesture": "One",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Shelf Platform Select",
-    "hand": "None",
-    "gesture": "None"
+    "hand": "Left",
+    "gesture": "Two",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Workbench Platform Select",
-    "hand": "None",
-    "gesture": "None"
+    "hand": "Left",
+    "gesture": "Three",
+    "direction": "None",
+    "movement": "None"
+  },
+  {
+    "name": "Monitor Platform Up",
+    "hand": "Right",
+    "gesture": "Palm Up",
+    "direction": "None",
+    "movement": "Up"
+  },
+  {
+    "name": "Shelf Platform Up",
+    "hand": "Right",
+    "gesture": "One",
+    "direction": "Up",
+    "movement": "None"
+  },
+  {
+    "name": "Workbench Platform Up",
+    "hand": "Right",
+    "gesture": "Palm Up",
+    "direction": "None",
+    "movement": "Up"
+  },
+  {
+    "name": "Monitor Platform Down",
+    "hand": "Right",
+    "gesture": "Palm Down",
+    "direction": "None",
+    "movement": "Down"
+  },
+  {
+    "name": "Shelf Platform Down",
+    "hand": "Right",
+    "gesture": "One",
+    "direction": "Down",
+    "movement": "None"
+  },
+  {
+    "name": "Workbench Platform Down",
+    "hand": "Right",
+    "gesture": "Palm Down",
+    "direction": "None",
+    "movement": "Down"
   }
 ]

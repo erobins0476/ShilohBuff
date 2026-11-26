@@ -5,7 +5,9 @@
     "shelfValue": 4,
     "workbenchValue": 12,
     "hand": "Right",
-    "gesture": "One"
+    "gesture": "One",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Gaming Setup",
@@ -13,7 +15,9 @@
     "shelfValue": 0,
     "workbenchValue": 0,
     "hand": "Right",
-    "gesture": "Two"
+    "gesture": "Two",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Project Setup",
@@ -21,15 +25,19 @@
     "shelfValue": 8,
     "workbenchValue": 12,
     "hand": "Right",
-    "gesture": "Three"
+    "gesture": "Three",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Reveal All Compartments",
     "monitorValue": 12,
     "shelfValue": 12,
     "workbenchValue": 12,
-    "hand": "Both",
-    "gesture": "Four"
+    "hand": "Right",
+    "gesture": "Four",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Soldering Setup",
@@ -37,7 +45,9 @@
     "shelfValue": 12,
     "workbenchValue": 12,
     "hand": "Right",
-    "gesture": "Five"
+    "gesture": "Phone",
+    "direction": "None",
+    "movement": "None"
   },
   {
     "name": "Clear Desk",
@@ -45,6 +55,8 @@
     "shelfValue": 0,
     "workbenchValue": 0,
     "hand": "Right",
-    "gesture": "Six"
+    "gesture": "Six",
+    "direction": "None",
+    "movement": "None"
   }
 ]

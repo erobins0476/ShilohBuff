@@ -23,12 +23,13 @@ HOW YOUR CODE CONNECTS
 
       "gesture"         "Palm Up", "Heart", ...
       "event"           "hold" | "move"
-      "direction"       where the hand POINTS: up|down|left|right|toward|away     (None for Both)
+      "direction"       where the hand POINTS: "Up"|"Down"|"Left"|"Right"|"Toward"|"Away"
+                        ("None" for Both)
       "angle"           degrees, 0 = up, +90 = right, +-180 = down, -90 = left      (None for Both)
       "tilt"            degrees toward (+) / away (-) from the camera              (None for Both)
-      "palm"            where the PALM faces, same six values                       (None for Both)
+      "palm"            where the PALM faces, same six words                        ("None" for Both)
       "palm_elevation"  degrees above horizontal, +90 = palm up                     (None for Both)
-      "movement"        up|down|left|right|toward|away|still
+      "movement"        "Up"|"Down"|"Left"|"Right"|"Toward"|"Away", or "None" when not moving
                         ("move" events: the direction that triggered it)
       "speed"           hand-lengths per second
       "velocity"        (right, up, toward) hand-lengths per second
@@ -38,6 +39,9 @@ HOW YOUR CODE CONNECTS
       single hands also have: "fingers", "bends", "spread", "contacts",
                         "palm_normal", "point_vector"
       Both also has:    "info" (e.g. {"fist_hand": "Left"} for Fist In Hand)
+
+  The label words match your dropdown text exactly: "None", "Up", "Down", "Left", "Right",
+  "Toward", "Away". Numbers that do not apply (angle, tilt, ...) are Python None.
 
   Left / right / up / down are ALWAYS from the PERSON's point of view (set MIRROR_VIEW
   the same way you did before). "toward" / "away" are relative to the camera.
@@ -220,9 +224,9 @@ GESTURES = {
     "Guns Up":   [1, 1, 0, 0, 0],
     "Bird":      [1, 0, 1, 0, 0],
     # new
-    "Shaka":     [1, 0, 0, 0, 1],  # call me
-    "Horns":     [0, 1, 0, 0, 1],  # rock on
-    "Love You":  [1, 1, 0, 0, 1],  # ASL I-love-you
+    "Phone":     [1, 0, 0, 0, 1],
+    "Rock On":   [0, 1, 0, 0, 1],
+    "Love You":  [1, 1, 0, 0, 1],
 }
 
 PAIR_LABELS = ["Heart", "Pray", "Fingertips Touching", "W", "Fist In Hand", "Timeout"]
@@ -1044,12 +1048,19 @@ class Recorder:
 
 
 # ---------------- Output: one flat dictionary per event ----------------
+def label_text(value):
+    """Output format for direction / palm / movement labels: "Up", "Left", ... or "None"."""
+    return "None" if value in (None, "still") else str(value).capitalize()
+
+
 def hand_entry(i, event, movement=None):
     e = i.public()
     e.pop("hand")
     m = e.pop("motion")
-    e.update(event=event, movement=movement or m["direction"], speed=m["speed"],
+    e.update(event=event, movement=label_text(movement or m["direction"]), speed=m["speed"],
              velocity=(m["vx"], m["vy"], m["vz"]), source=i.source)
+    e["direction"] = label_text(e["direction"])
+    e["palm"] = label_text(e["palm"])
     return e
 
 
@@ -1062,8 +1073,8 @@ def pair_entry(infos, name, extra, source, motion, event, movement=None):
         size = round(sum(i.size for i in infos) / len(infos), 1)
     return {
         "gesture": name, "event": event,
-        "direction": None, "angle": None, "tilt": None, "palm": None, "palm_elevation": None,
-        "movement": movement or m["direction"], "speed": m["speed"],
+        "direction": "None", "angle": None, "tilt": None, "palm": "None", "palm_elevation": None,
+        "movement": label_text(movement or m["direction"]), "speed": m["speed"],
         "velocity": (m["vx"], m["vy"], m["vz"]),
         "position": position, "size": size, "source": source,
         "info": dict(extra),
