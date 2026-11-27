@@ -1,9 +1,10 @@
-import os, sys, threading, queue, time
+import os, sys, threading
 from datetime import datetime
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from GestureTracking import gesture_recognition
+from VoiceAssistant import voice_assistant
 from controller import DeskController
 
 class Service:
@@ -32,35 +33,17 @@ class GestureRecognitionService(Service):
             stop_event=self._stop,
         )
 
-class VoiceRecognitionService(Service):
-    def __init__(self, controller, buffer, assistant):
-        super().__init__()
-        self._controller = controller
-        self._buffer = buffer
-        self._assistant = assistant
-
-    def _run(self):
-        while not self._stop.is_set():
-            if self._assistant.is_set():
-                time.sleep(0.1)
-                continue
-            # Implement voice recognition
-            text = ""
-            if not text:
-                continue
-            handled = self._controller.handleVocal("voice", text)
-            if not handled:
-                self._buffer.put(text)
-
 class AssistantService(Service):
-    def __init__(self, assistant):
+    def __init__(self, controller):
         super().__init__()
-        self.buffer = queue.Queue()
-        self._assistant = assistant
+        self.voice = voice_assistant(get_state=controller.getStates)
+        self.voice.commandRecognized.connect(controller.handleCommand)
 
-    def _run(self):
-        # Implement voice assistant
-        print("Voice Assistant Running")
+    def start(self):
+        self.voice.start()
+
+    def stop(self):
+        self.voice.stop()
 
 def loadGestures():
     gestures = []
@@ -78,19 +61,21 @@ def main():
     gestures = loadGestures()
     controller = DeskController(motors, gestures)
 
-    # Camera Setup
+    # Service Setup
     gestureRecognition = GestureRecognitionService(controller)
-    #assistantTTS = AssistantService(assistant)
-    #controller.setAssistantStatus(False)
-    #voiceRecognition = VoiceRecognitionService(controller, assistant.buffer, assistant)
-    #controller.setMicStatus(False)
+    assistant = AssistantService(controller)
 
     controller.cameraOnline.connect(lambda on: gestureRecognition.start() if on else gestureRecognition.stop())
-    #controller.micOnline.connect(lambda on: voiceRecognition.start() if on else voiceRecognition.stop())
-    #controller.assistantOnline.connect(lambda on: assistantTTS.start() if on else assistantTTS.stop())
+    controller.micOnline.connect(lambda on: assistant.start() if on else assistant.stop())
+    controller.assistantOnline.connect(assistant.voice.set_vocalize)
+    controller.announceRequested.connect(assistant.voice.announce)
 
     # Shutdown
     app.aboutToQuit.connect(lambda: [gestureRecognition.stop()])
+    app.aboutToQuit.connect(assistant.voice.shutdown)
+
+    controller.setAssistantStatus(False)
+    controller.setMicStatus(False)
 
     # UI Setup
     engine = QQmlApplicationEngine()

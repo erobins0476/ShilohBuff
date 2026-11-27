@@ -7,11 +7,13 @@ Usage from other scripts:
     speak_async("Hello")    # starts playing and returns right away
     stop_speaking()         # cuts off whatever is playing (for interrupts)
 
-Choosing the voice (for the UI):
-    from tts import list_voices, set_voice, get_voice
-    list_voices()                   # ["en_US-amy-medium", "en_US-lessac-medium", ...]
-    set_voice("en_US-amy-medium")   # used from the next spoken line on
-    get_voice()                     # "en_US-amy-medium"
+Choosing the voice, speed and volume (for the UI):
+    from tts import list_voices, set_voice, get_voice, set_speed, set_volume
+    list_voices()                   # ["en_GB-alan-medium", "en_US-lessac-medium", ...]
+    set_voice("en_GB-alan-medium")  # used from the next spoken line on
+    get_voice()                     # "en_GB-alan-medium"
+    set_speed(1.2)                  # 0.5 .. 2.0, 1.0 = normal
+    set_volume(70)                  # 0 .. 100
 The choice is kept in memory only (nothing is written to disk), so the
 program starts with DEFAULT_VOICE each time unless the UI calls set_voice().
 
@@ -32,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -54,6 +57,12 @@ _speaking = False      # True while a voice line is being generated
 _play_until = 0.0      # time when the current audio will finish
 _player = None         # audio player process (macOS / Linux)
 _file_index = 0        # alternate between two temp files
+_speed = 1.0           # 1.0 = normal
+_volume = 1.0          # 0.0 .. 1.0
+_text = ""             # the line being spoken
+_ticket = 0            # goes up on every stop, so a line still being made is dropped
+_lock = threading.RLock()        # guards the player and the variables above
+_make_lock = threading.Lock()    # one line is generated at a time
 
 
 # ---------------- Voice selection ----------------
@@ -90,6 +99,34 @@ def get_voice():
 def current_voice():
     """The voice that is actually loaded right now (None before first use)."""
     return _voice_name
+
+
+def set_speed(speed):
+    """Speaking speed: 1.0 is normal, 2.0 twice as fast. Kept within 0.5 .. 2.0."""
+    global _speed
+    _speed = min(max(float(speed), 0.5), 2.0)
+
+
+def set_volume(percent):
+    """Loudness of the voice, 0 .. 100."""
+    global _volume
+    _volume = min(max(float(percent), 0.0), 100.0) / 100.0
+
+
+def preload():
+    """Load the chosen voice now, so the first line isn't delayed."""
+    with _make_lock:
+        try:
+            _get_voice()
+        except (FileNotFoundError, ImportError) as e:
+            print(f"TTS unavailable: {e}")
+
+
+def _synthesis_config(voice):
+    from piper import SynthesisConfig
+    # In Piper a LARGER length_scale means SLOWER speech
+    normal = getattr(voice.config, "length_scale", 1.0) or 1.0
+    return SynthesisConfig(length_scale=normal / _speed, volume=_volume)
 
 
 def _load(path):
@@ -153,16 +190,15 @@ def _make_wav(text):
         return None
     # Two files in turn, so we never overwrite one that may still be open
     _file_index = 1 - _file_index
-    out_path = os.path.join(tempfile.gettempdir(), f"gesture_tts_{_file_index}.wav")
+    out_path = os.path.join(tempfile.gettempdir(), f"desk_tts_{os.getpid()}_{_file_index}.wav")
     with wave.open(out_path, "wb") as wav_file:
-        voice.synthesize_wav(text, wav_file)
+        voice.synthesize_wav(text, wav_file, syn_config=_synthesis_config(voice))
     with wave.open(out_path, "rb") as wav_file:
         seconds = wav_file.getnframes() / float(wav_file.getframerate())
     return out_path, seconds
 
 
-def stop_speaking():
-    """Stop whatever is playing right now."""
+def _stop_player():
     global _player, _play_until
     if SYSTEM == "Windows":
         import winsound
@@ -173,39 +209,65 @@ def stop_speaking():
     _play_until = 0.0
 
 
+def stop_speaking():
+    """Stop whatever is playing, including a line that is still being generated."""
+    global _ticket, _speaking
+    with _lock:
+        _ticket += 1
+        _speaking = False
+        _stop_player()
+
+
 def is_speaking():
-    """True while a voice line is being generated or played.
-    Pass to voice_recognition.run(is_paused=is_speaking) so the mic
-    doesn't hear our own voice and react to it."""
-    if _speaking:
-        return True
-    if _player is not None:
-        return _player.poll() is None
-    return time.monotonic() < _play_until
+    """True while a voice line is being generated or played."""
+    with _lock:
+        if _speaking:
+            return True
+        if _player is not None:
+            return _player.poll() is None
+        return time.monotonic() < _play_until
+
+
+def current_text():
+    """The line being spoken now ("" when quiet)."""
+    return _text if is_speaking() else ""
 
 
 def speak_async(text):
-    """Start speaking and return right away (audio plays in the background)."""
-    global _speaking, _player, _play_until
-    stop_speaking()                 # never talk over ourselves
-    _speaking = True
+    """
+    Start speaking and return right away (audio plays in the background).
+    Returns the length of the audio in seconds (0 if nothing was played).
+    """
+    global _speaking, _player, _play_until, _text
+    with _lock:
+        stop_speaking()                 # never talk over ourselves
+        ticket = _ticket
+        _speaking = True
+        _text = text
     try:
-        made = _make_wav(text)
+        with _make_lock:
+            made = _make_wav(text)
         if made is None:
-            return
+            return 0.0
         path, seconds = made
-        if SYSTEM == "Windows":
-            import winsound
-            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-        else:
-            cmd = _player_command(path)
-            if cmd is None:
-                print("No audio player found (install alsa-utils for 'aplay').")
-                return
-            _player = subprocess.Popen(cmd)
-        _play_until = time.monotonic() + seconds + 0.2   # small safety margin
+        with _lock:
+            if ticket != _ticket:       # stopped while we were generating
+                return 0.0
+            if SYSTEM == "Windows":
+                import winsound
+                winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            else:
+                cmd = _player_command(path)
+                if cmd is None:
+                    print("No audio player found (install alsa-utils for 'aplay').")
+                    return 0.0
+                _player = subprocess.Popen(cmd)
+            _play_until = time.monotonic() + seconds + 0.2   # small safety margin
+        return seconds
     finally:
-        _speaking = False
+        with _lock:
+            if ticket == _ticket:
+                _speaking = False
 
 
 def speak(text):
