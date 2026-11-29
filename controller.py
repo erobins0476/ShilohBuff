@@ -172,7 +172,7 @@ class DeskController(QObject):
                 "Shelf": self._shelfHeight,
                 "Workbench": self._workbenchHeight,
             },
-            "max_height": 12,
+            "max_height": 100,
             "camera_on": self._cameraOnline,
             "mic_on": self._micOnline,
             "assistant_on": self._assistantOnline,
@@ -462,7 +462,7 @@ class DeskController(QObject):
             "British Woman": "en_GB-cori-medium",
         }
         newPiperModel = voices.get(newAssistantModel, newAssistantModel)
-        
+
         self._settings = {
             "Assistant Name": newAssistantName,
             "Assistant Model": newPiperModel,

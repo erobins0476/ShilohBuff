@@ -5,10 +5,10 @@ import "."
 Item {
     id: root
 
-    property real minHeight: 0.0
-    property real maxHeight: 24.0
-    property real step: 1.0
-    property real value: 12.0
+    property int minHeight: 0
+    property int maxHeight: 100
+    property int step: 5
+    property int value: 0
 
     property real pixelsPerStep: 24
     property int stepCount: Math.max(

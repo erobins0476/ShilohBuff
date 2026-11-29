@@ -10,8 +10,8 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 640
-    height: 440
+    width: 600
+    height: 400
     padding: 20
 
     readonly property int contentInset: 12
@@ -91,7 +91,8 @@ Popup {
                         id: messageText
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 14
                         text: row.richLabel
                         textFormat: Text.RichText
                         wrapMode: Text.Wrap
@@ -105,13 +106,13 @@ Popup {
 
                 Item {
                     Layout.preferredWidth: 90
-                    Layout.preferredHeight: 28
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.fillHeight: true
 
                     Text {
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 14
                         text: row.timestampLabel
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
@@ -192,7 +193,7 @@ Popup {
                     timestampLabel: timestamp
                     keyWord: key
                     richLabel: {
-                        var safe = root.esc(message)
+                        var safe = root.esc(message).replace(/("[^"]*")|(\d)"/g, function(m, quoted, digit) { return quoted || digit + "%" })
 
                         // Emergency stop: only the word "Stop" turns red
                         if (key === "Stop" || key === "Emergency Stop")
@@ -204,8 +205,7 @@ Popup {
                                          || key === "Workbench" || root.isPreset(key)
                         var color = highlightBlue ? Constants.primaryColor : Constants.cautionColor
 
-                        // Inch values such as 5" or 7.5"
-                        var pattern = "\\d+(?:\\.\\d+)?\""
+                        var pattern = "\\d+(?:\\.\\d+)?%"
                         if (key !== "" && key !== "None" && key !== "Online" && key !== "Offline")
                             pattern = root.rx(root.esc(key)) + "|" + pattern
 

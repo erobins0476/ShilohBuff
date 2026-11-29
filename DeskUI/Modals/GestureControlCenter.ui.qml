@@ -9,8 +9,8 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 800
-    height: 480
+    width: 740
+    height: 400
     padding: 20
 
     property int currentTab: 0               // 0 = General, 1 = Presets
@@ -230,7 +230,7 @@ Popup {
             }
 
             StyledCombo {
-                Layout.preferredWidth: 160
+                Layout.preferredWidth: 155
                 Layout.alignment: Qt.AlignVCenter
                 model: row.gestureModel
                 selected: row.gestureValue
@@ -238,7 +238,7 @@ Popup {
             }
 
             StyledCombo {
-                Layout.preferredWidth: 80
+                Layout.preferredWidth: 100
                 Layout.alignment: Qt.AlignVCenter
                 enabled: !row.twoHanded
                 opacity: enabled ? 1 : 0.4
@@ -248,7 +248,7 @@ Popup {
             }
 
             StyledCombo {
-                Layout.preferredWidth: 80
+                Layout.preferredWidth: 100
                 Layout.alignment: Qt.AlignVCenter
                 model: root.directionOptions
                 selected: row.movementValue
@@ -359,21 +359,21 @@ Popup {
             }
             Text {
                 text: "Gesture"
-                Layout.preferredWidth: 135
+                Layout.preferredWidth: 145
                 leftPadding: 40
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
             Text {
                 text: "Angle"
-                Layout.preferredWidth: 70
+                Layout.preferredWidth: 85
                 leftPadding: 28
                 font.pixelSize: 12
                 color: Constants.textMutedColor
             }
             Text {
                 text: "Movement"
-                Layout.preferredWidth: 110
+                Layout.preferredWidth: 120
                 leftPadding: 28
                 font.pixelSize: 12
                 color: Constants.textMutedColor

@@ -7,9 +7,11 @@ Everything the assistant knows comes from the files one folder above this one
 (presets.json, generalCommands.json, settings.json, read only, re-read when
 they change) plus get_state() from your controller.
 
+Heights are percentages: 0 is fully down, 100 fully up.
+
 Commands are plain dicts:
     {"command": "Preset", "value": "Gaming Setup"}               activate preset
-    {"command": "Monitor Platform Set", "value": 7}              target height
+    {"command": "Monitor Platform Set", "value": 70}             target height, percent
     {"command": "Camera Toggle", "value": False}                 True = on
     {"command": "Emergency Stop"}
     {"command": "Volume", "value": 80}                           0..100
@@ -18,7 +20,7 @@ Commands are plain dicts:
     {"command": "Assistant Name", "value": "Jarvis"}
     {"command": "Desk Name", "value": "Lab Desk"}
     {"command": "Create New Preset", "preset": "Movie",
-     "value": {"monitorValue": 8, "shelfValue": 0, "workbenchValue": 0}}
+     "value": {"monitorValue": 80, "shelfValue": 0, "workbenchValue": 0}}
     {"command": "Create New Preset From Current", "preset": "Movie"}
     {"command": "Edit Preset Name", "preset": "Gaming Setup", "value": "Game Night"}
     {"command": "Edit Preset Values", "preset": "Gaming Setup", "value": {...all three}}
@@ -33,20 +35,22 @@ the LLM (from_llm), whose answer is checked here before it counts.
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 
-DEFAULT_MAX_HEIGHT = 12   # used only if get_state() gives no "max_height"
-BIT_INCHES = 2            # "a bit higher"
-STEP_INCHES = 5           # "higher" / "lower"
+MAX_HEIGHT = 100          # heights are percentages
+HEIGHT_STEP = 20          # "higher", "lower", "a bit higher"
+RECENT_SECONDS = 60       # how long "a bit lower" means the platform just moved
 VOLUME_STEP = 10
 SPEED_STEP = 0.2
 SPEED_RANGE = (0.5, 2.0)
 FUZZY_PRESET = 0.82       # 0..1: how close a misheard preset name must be
 
-# Commands that are only carried out after the user says yes
-CONFIRM_COMMANDS = {"Assistant Name", "Desk Name", "Edit Preset Name", "Delete Preset"}
+# There is no "are you sure?", so these need the name (or to follow a reply):
+# talk that merely drifts past the desk must not delete or rename anything
+NAMED_ONLY = {"Assistant Name", "Desk Name", "Edit Preset Name", "Delete Preset"}
 
 # Short names of Piper voices -> how a person might describe them
 VOICE_INFO = {
@@ -77,6 +81,7 @@ HOMOPHONES = {"to": "2", "too": "2", "for": "4", "won": "1", "ate": "8"}
 def normalize(text):
     """Lower case, no punctuation, number words turned into digits."""
     t = text.lower().replace("’", "'").replace("work bench", "workbench")
+    t = t.replace("per cent", "percent").replace("half way", "halfway")
     t = re.sub(r"[^a-z0-9.' ]+", " ", t)
     t = re.sub(r"\.(?!\d)", " ", t)
     words = t.split()
@@ -108,13 +113,20 @@ def normalize(text):
     t = re.sub(r"\b(\d+) and a half\b", r"\1.5", t)
     t = re.sub(r"\b(\d+) point (\d)\b", r"\1.\2", t)
     # "set the monitor to for" -> "... to 4" (only at the end of the sentence)
-    t = re.sub(r"\b(to|at|by) (to|too|for|won|ate)(?=$| inch| please)",
+    t = re.sub(r"\b(to|at|by) (to|too|for|won|ate)(?=$| percent| please)",
                lambda m: f"{m.group(1)} {HOMOPHONES[m.group(2)]}", t)
     return t
 
 
 def is_number(word):
     return bool(re.fullmatch(r"\d+(\.\d+)?", word))
+
+
+def halfway(text):
+    """ "halfway up" is "to 50"."""
+    t = re.sub(r"\b(?:(?:to|at) )?(?:the )?(?:halfway(?: point| mark| up| down)?|half height)\b",
+               "to 50", text)
+    return " ".join(t.split())
 
 
 def numbers_in(tokens):
@@ -141,7 +153,8 @@ def clean_name(text):
     t = " ".join(text.split())
     t = re.sub(r"^(?:(?:um|uh|but|let's|lets|please)\s+)*"
                r"(?:(?:call it|call this|call the|name it|call that|the name is|it's called|called|named)\s+)?", "", t)
-    t = re.sub(r"\s+(?:please|thanks|thank you)$", "", t)
+    t = re.sub(r"^(?:that(?: is|'s)? called|for)\s+", "", t)
+    t = re.sub(r"(?:\s+(?:please|thanks|thank you|with|and|where|at))+$", "", t)
     t = t.strip(" .")
     if not t or len(t) > 40 or t in {"it", "that", "this", "something", "preset"}:
         return None
@@ -207,6 +220,7 @@ class Desk:
         self.get_state = get_state
         self._cache = {}
         self._warned = set()
+        self._moved = None          # (platforms, direction, when)
 
     def _warn(self, key, message):
         if key not in self._warned:
@@ -279,9 +293,6 @@ class Desk:
             self._warn("state", f"get_state() failed: {e}")
             return {}
 
-    def max_height(self):
-        return self.state().get("max_height", DEFAULT_MAX_HEIGHT)
-
     def height(self, platform):
         heights = self.state().get("heights", {})
         for key, value in heights.items():
@@ -293,6 +304,38 @@ class Desk:
         key = {"camera": "camera_on", "microphone": "mic_on",
                "assistant": "assistant_on"}.get(toggle.split()[0].lower())
         return self.state().get(key) if key else None
+
+    # ---- what was moved last ----
+
+    def remember_moves(self, cmds):
+        """Call before commands are carried out, while the old heights are known."""
+        moved = {}
+        for cmd in cmds:
+            m = re.fullmatch(r"(.+?) Platform (Set|Up|Down)", str(cmd.get("command")))
+            if not m:
+                continue
+            platform, way = m.group(1), m.group(2).lower()
+            if way == "set":
+                old, new = self.height(platform), cmd.get("value")
+                way = None
+                if old is not None and new is not None and new != old:
+                    way = "up" if new > old else "down"
+            moved[platform] = way
+        if moved:
+            ways = set(moved.values())
+            self._moved = (list(moved), ways.pop() if len(ways) == 1 else None, time.monotonic())
+        elif any(c.get("command") in ("Preset", "Volume", "Assistant Speed", "Emergency Stop")
+                 for c in cmds):
+            self._moved = None      # "a bit more" would no longer mean a platform
+
+    def forget_moves(self):
+        self._moved = None
+
+    def moved(self):
+        """(platforms, direction) moved a moment ago, or ([], None)."""
+        if self._moved and time.monotonic() - self._moved[2] < RECENT_SECONDS:
+            return self._moved[0], self._moved[1]
+        return [], None
 
     # ---- finding things in a sentence ----
 
@@ -368,11 +411,13 @@ class Desk:
             words["shelves" if low == "shelf" else low + "s"] = p
             if low == "workbench":
                 words["bench"] = p
+            if low == "monitor":
+                words.update(screen=p, screens=p, display=p)
         return words
 
     def find_platforms(self, text):
         t = normalize(text)
-        if re.search(r"\b(all (?:the )?platforms|all (?:of )?them|all 3|everything|"
+        if re.search(r"\b(all (?:the |3 )?platforms|all (?:of )?them|all 3|everything|"
                      r"every platform|all of it)\b", t):
             return self.platforms()
         words = self.platform_words()
@@ -428,12 +473,11 @@ POLITE = {"please", "can", "could", "would", "will", "you", "hey", "okay", "ok",
           "for", "me", "just", "go", "ahead", "and", "then", "the", "a", "my", "our",
           "this", "that", "thanks", "thank", "let's", "lets", "actually", "really"}
 MOVE_WORDS = (POLITE | UP_VERBS | DOWN_VERBS | MOVE_VERBS |
-              {"up", "down", "higher", "high", "it", "them", "its", "height", "inches",
-               "inch", "level", "platform", "platforms", "by", "at", "to", "all", "of",
+              {"up", "down", "higher", "high", "it", "them", "its", "height", "level", "platform", "platforms", "by", "at", "to", "all", "of",
                "everything", "every", "more", "further", "some", "bit", "little",
                "slightly", "tad", "touch", "smidge", "smidgen", "hair", "notch", "nudge",
                "fully", "completely", "max", "maximum", "full", "way", "as", "low",
-               "far", "possible", "they"})
+               "far", "possible", "they", "percent", "both", "make"})
 
 
 def _last_content_word(tokens):
@@ -453,25 +497,25 @@ def direction_of(text):
 
 
 def amount_of(text):
-    """'full', 'bit', 'some' (higher/lower/more) or None if no cue at all."""
+    """'full', 'step' (higher, lower, a bit) or None if no cue at all."""
     t = normalize(text)
     tokens = t.split()
     if FULL.search(t):
         return "full"
     if BIT.search(t):
-        return "bit"
+        return "step"
     if {"higher", "more", "further"} & set(tokens):
-        return "some"
+        return "step"
     if "lower" in tokens:
         # "lower" is the verb ("lower it") or the comparative ("move it lower")
         i = len(tokens) - 1 - tokens[::-1].index("lower")
         before = set(tokens[:i])
         if before & (MOVE_VERBS - {"go"} | {"drop"} | DOWN_VERBS):
-            return "some"
+            return "step"
         if "go" in before and tokens[i - 1] != "ahead":
-            return "some"
+            return "step"
         if _last_content_word(tokens) == "lower" and i > 0 and tokens[i - 1] not in POLITE - {"go"}:
-            return "some"
+            return "step"
         return "full"
     if direction_of(t):
         return "full"
@@ -492,38 +536,44 @@ def _exact_number(tokens):
 
 def build_moves(desk, platforms, direction, amount, number=None, relative=False):
     """Turn a request into '<Platform> Platform Set' commands with target heights."""
-    top = desk.max_height()
     outcome = Outcome()
     for platform in platforms:
         current = desk.height(platform)
         if number is not None and not relative:
             target = number
-        elif number is not None or amount in ("bit", "some"):
+        elif number is not None or amount == "step":
             if direction is None:
                 return None
             if current is None:
                 outcome.notes.append(f"I don't know the {platform} height, so it stays put.")
                 continue
-            step = number if number is not None else (BIT_INCHES if amount == "bit" else STEP_INCHES)
+            step = number if number is not None else HEIGHT_STEP
             target = current + step if direction == "up" else current - step
         elif amount == "full" and direction:
-            target = top if direction == "up" else 0
+            target = MAX_HEIGHT if direction == "up" else 0
         else:
             return None
-        clamped = min(max(target, 0), top)
+        clamped = min(max(target, 0), MAX_HEIGHT)
         if clamped != target:
-            outcome.notes.append(f"The {platform} only goes from 0 to {tidy(top)}.")
+            outcome.notes.append(f"The {platform} only goes from 0 to {MAX_HEIGHT} percent.")
         outcome.commands.append(command(f"{platform} Platform Set", tidy(clamped)))
     return outcome
 
 
-def _ask_platform(desk, direction, amount, number, relative):
+def _unnamed_move(desk, direction, amount, number, relative, assume=True):
+    """No platform was named: use the one just moved, otherwise ask."""
+    platforms, _ = desk.moved()
+    if platforms and assume:
+        done = build_moves(desk, platforms, direction, amount, number, relative)
+        if done:
+            return done
     options = ", ".join(desk.platforms())
     return ask_for("platform", f"Which platform: {options}?",
                    direction=direction, amount=amount, number=number, relative=relative)
 
 
 def _parse_move_clause(desk, clause, addressed):
+    clause = halfway(clause)
     tokens = clause.split()
     if not tokens:
         return None
@@ -533,9 +583,25 @@ def _parse_move_clause(desk, clause, addressed):
         return None
 
     platforms = desk.find_platforms(clause)
+    # without the name, "screen" may be a laptop and "make it higher" anything
+    if not addressed and (set(tokens) & {"screen", "screens", "display"}
+                          or ("make" in tokens and not platforms)):
+        return None
     numbers = numbers_in(tokens)
     direction, amount = direction_of(clause), amount_of(clause)
     verbs = set(tokens) & (UP_VERBS | DOWN_VERBS | (MOVE_VERBS - {"go"}))
+    recent, last_way = desk.moved()
+    follow_on = False
+    if addressed and recent and not platforms:
+        if direction is None and not numbers and set(tokens) & {"more", "further"}:
+            direction = last_way
+        # "up a bit", "down", "make it 30" carry on from the last move
+        content = [w for w in tokens if w not in {"please", "now", "actually", "and", "then"}]
+        follow_on = bool(
+            (direction and (verbs or BIT.search(clause) or FULL.search(clause)
+                            or set(tokens) & {"higher", "lower", "more", "further"}
+                            or content in (["up"], ["down"])))
+            or (numbers and set(tokens) & {"to", "at", "by", "it", "percent"}))
 
     if platforms:
         if direction is None and not numbers:
@@ -546,7 +612,7 @@ def _parse_move_clause(desk, clause, addressed):
         if not addressed:
             about_it = False                 # "put it down" may be meant for a person
             clear = clear - {"drop", "retract"}
-        if not (clear or about_it):
+        if not (clear or about_it or follow_on):
             return None
 
     if len(numbers) > 1:
@@ -564,7 +630,9 @@ def _parse_move_clause(desk, clause, addressed):
     if number is not None and direction is None:
         relative = False
     if not platforms:
-        return _ask_platform(desk, direction, amount, number, relative)
+        # without the name only a small step is assumed; a full move is asked about
+        return _unnamed_move(desk, direction, amount, number, relative,
+                             assume=addressed or amount == "step")
     return build_moves(desk, platforms, direction, amount, number, relative)
 
 
@@ -606,7 +674,7 @@ NOT_ACTIVATION = {
     "edit", "update", "save", "create", "make", "add", "overwrite", "modify", "what",
     "what's", "how", "which", "when", "why", "who", "is", "are", "was", "does", "did",
     "tell", "about", "explain", "called", "named", "instead", "later", "tomorrow",
-    "yesterday", "tonight", "soon", "by", "heights", "list", "camera", "microphone", "mic", "volume", "voice", "height", "inches"}
+    "yesterday", "tonight", "soon", "by", "heights", "list", "camera", "microphone", "mic", "volume", "voice", "height", "percent"}
 
 
 def parse_preset_activation(desk, text, addressed=False):
@@ -651,30 +719,47 @@ def fix_heights(text):
     t = re.sub(rf"\b({_PLATFORM}) (?:hype|high|hi|hide|hight|hate) "
                r"(?=(?:to |at |of )?(?:\d|(?:for|to|won|ate)\b))", r"\1 height ", text)
     t = re.sub(rf"\b({_PLATFORM}(?: height)?(?: to| at| of)?) (for|won|ate|to|too)"
-               rf"(?=$| and\b| called\b| named\b| inch| {_PLATFORM}\b)",
+               rf"(?=$| and\b| called\b| named\b| percent| {_PLATFORM}\b)",
                lambda m: f"{m.group(1)} {HOMOPHONES[m.group(2)]}", t)
-    return re.sub(r"\b(for|won|ate) (?=inch)", lambda m: HOMOPHONES[m.group(1)] + " ", t)
+    return re.sub(r"\b(for|won|ate) (?=percent)", lambda m: HOMOPHONES[m.group(1)] + " ", t)
+
+
+def height_words(text):
+    """Turn "all the way up", "halfway", "the bottom" and so on into numbers."""
+    t = halfway(fix_heights(normalize(text)))
+    t = re.sub(r"\b(?:all the way up|fully up|(?:to |at )?the top|max(?:imum)?(?: height)?|"
+               r"full height)\b", str(MAX_HEIGHT), t)
+    t = re.sub(r"\b(?:all the way down|fully down|(?:to |at )?the bottom|min(?:imum)?(?: height)?|"
+               r"down|retracted|lowered|flat)\b", "0", t)
+    return re.sub(r"\ball the way\b", str(MAX_HEIGHT), t)
+
+
+_LINK = r"(?: (?:at|to|is|are|should be|set to|set at|of them))*"
+_ALL = (r"(?:everything(?: else)?|all(?: of them| (?:the |3 )?platforms| 3)?|"
+        r"(?:the )?(?:rest|others?|other (?:2|ones))(?: of them)?|each(?: one)?|both(?: of them)?)")
 
 
 def parse_heights(desk, text):
-    """{platform: inches} from 'monitor at 8 shelf 0 workbench all the way up'."""
-    t = fix_heights(normalize(text))
-    top = desk.max_height()
-    t = re.sub(r"\b(all the way up|fully up|max|maximum)\b", str(tidy(top)), t)
-    t = re.sub(r"\b(all the way down|fully down|down|retracted|flat)\b", "0", t)
-    tokens = t.split()
+    """{platform: percent} from 'monitor at 80 shelf 0 and the rest halfway'."""
+    t = height_words(text)
     words = desk.platform_words()
 
+    # "everything at 50", "the rest at 0", "50 percent for all of them"
+    shared = None
+    named = "|".join(map(re.escape, words)) or "(?!)"
+    for pattern in (rf"\b(\d+(?:\.\d+)?)(?: percent)?(?: (?:for|on|to|across))? {_ALL}\b"
+                    rf"(?!{_LINK} \d)",
+                    rf"\b{_ALL}{_LINK} (\d+(?:\.\d+)?)(?: percent)?\b"):
+        m = re.search(pattern, t)
+        if m and not (m.group(0).startswith("both") and re.search(rf"\b({named})\b", t)):
+            shared = float(m.group(1))
+            t = t[:m.start()] + " " + t[m.end():]
+            break
+
+    tokens = t.split()
     spots = [(i, words[w]) for i, w in enumerate(tokens) if w in words]
     heights = {}
-    everything = re.search(r"\b(everything|all (?:3|of them|platforms))\b.*?\b(\d+(?:\.\d+)?)\b", t)
-    before = re.search(r"\b(\d+(?:\.\d+)?)(?: inch(?:es)?)?(?: (?:for|on|to|across))? "
-                       r"(?:everything|all(?: of them| 3| platforms)?|each(?: one)?)\b", t)
-    if not spots and (before or everything):
-        value = float(before.group(1) if before else everything.group(2))
-        return {p: min(max(value, 0), top) for p in desk.platforms()}
-
-    # "monitor 8 shelf 0" (number after) or "8 for the monitor" (number before)
+    # "monitor 80 shelf 0" (number after) or "80 for the monitor" (number before)
     number_first = bool(spots) and any(is_number(w) for w in tokens[:spots[0][0]])
     for n, (i, platform) in enumerate(spots):
         if number_first:
@@ -684,14 +769,16 @@ def parse_heights(desk, text):
             end = spots[n + 1][0] if n + 1 < len(spots) else len(tokens)
             found = [float(w) for w in tokens[i + 1:end] if is_number(w)][:1]
         if found:
-            heights[platform] = min(max(found[0], 0), top)
-    # "monitor and shelf at 4": platforms named together share the number
+            heights[platform] = found[0]
+    # "monitor and shelf at 40": platforms named together share the number
     for n in range(len(spots) - 2, -1, -1):
         (i, platform), (j, following) = spots[n], spots[n + 1]
         if (not number_first and platform not in heights and following in heights
                 and set(tokens[i + 1:j]) <= {"and", "the"}):
             heights[platform] = heights[following]
-    return heights
+    if shared is not None:
+        heights = {p: heights.get(p, shared) for p in desk.platforms()}
+    return {p: min(max(h, 0), MAX_HEIGHT) for p, h in heights.items()}
 
 
 def _values(desk, heights, base=None):
@@ -787,25 +874,22 @@ def save_current_request(desk, text):
         after = re.search(r"\bas (?:a (?:new )?preset )?(?!a\b)(.+)$", t)
         if not name and after and "preset" not in after.group(1).split():
             name = after.group(1)
+    name = re.sub(r"(?:^| )(?:from|using|with|of) (?:(?:the|my|these) )?current\b.*$", "", name)
     return create_from_current(desk, clean_name(name.strip()))
 
 
-def new_preset_request(desk, text):
+def preset_details(desk, rest, between=""):
     """
-    "create a preset called X with monitor 4 ..." or "create a preset with
-    monitor 4 ... called X". Takes everything the sentence already gives.
+    (name, heights) from what follows "create a preset": the name may come
+    before or after the heights. between is what came before the word "preset".
     """
-    t = fix_heights(re.sub(r"\bpresent\b", "preset", text))
-    start = re.match(r"^(?:create|make|add|save)\b(.*?)\bpreset\b(.*)$", t)
-    if not start:
-        return None
-    between, rest = start.group(1), start.group(2).strip()
     words = "|".join(map(re.escape, desk.platform_words())) or "(?!)"
-    # where the heights begin
-    heights_at = re.compile(
-        rf"(?:^| )(?:with|where|everything|all (?:3|of them|platforms)|"
+    value = r"(?:\d|halfway|half|all the way|fully|max|min|up\b|down\b|the top|the bottom)"
+    heights_at = re.compile(                      # where the heights begin
+        rf"(?:^| )(?:with|where|everything|all (?:of them|(?:the |3 )?platforms|3|at|to|\d)|"
+        rf"the rest|"
         rf"(?:and |the )?(?:{words})(?=(?: and (?:the )?(?:{words}))*(?: height\b|"
-        rf"(?: to| at| of)? (?:\d|all the way|fully|max|up\b|down\b))))\b")
+        rf"(?: is| should be)?(?: to| at| of)? {value})))\b")
 
     named = re.search(r"(?:^| )(?:called|named|call it|name it)(?: |$)", rest)
     if named:
@@ -820,7 +904,26 @@ def new_preset_request(desk, text):
         if not name.strip():        # "create a movie preset with ..."
             skip = {"a", "an", "new", "the", "my", "another"}
             name = " ".join(w for w in between.split() if w not in skip)
-    return create_preset(desk, clean_name(name.strip()), parse_heights(desk, spoken))
+    return clean_name(name.strip()), parse_heights(desk, spoken)
+
+
+def new_preset_request(desk, text):
+    """
+    "create a preset called X with monitor 40 ..." or "create a preset with
+    monitor 40 ... called X". Takes everything the sentence already gives.
+    """
+    t = fix_heights(re.sub(r"\bpresent\b", "preset", text))
+    start = re.match(r"^(?:create|make|add|save)\b(.*?)\bpreset\b(.*)$", t)
+    if not start:
+        return None
+    return create_preset(desk, *preset_details(desk, start.group(2).strip(), start.group(1)))
+
+
+def spoken_name(desk, text):
+    """The name given with "called ...", "name it ..." and the like, or None."""
+    if not re.search(r"\b(?:called|named|call it|name it)\b", text):
+        return None
+    return preset_details(desk, text)[0]
 
 
 def strip_polite(text):
@@ -829,12 +932,13 @@ def strip_polite(text):
     return re.sub(r"(?:\s+(?:please|thanks|thank you|for me))+$", "", t)
 
 
+_AS = r"(?: (?:to|as))?(?: (.+))?$"
 NAME_PATTERNS = [
-    ("Assistant Name", r"^(?:change|set) (?:your|the assistant'?s?) name(?: to)?(?: (.+))?$"),
-    ("Assistant Name", r"^(?:rename yourself|call yourself|your (?:new )?name is now)"
-                       r"(?: to)?(?: (.+))?$"),
-    ("Desk Name", r"^(?:change|set) (?:the |my |this )?desk'?s? name(?: to)?(?: (.+))?$"),
-    ("Desk Name", r"^(?:rename|change the name of) (?:the |my |this )?desk(?: to(?: (.+))?)?$"),
+    ("Assistant Name", r"^(?:change|set) (?:your|the assistant'?s?) name" + _AS),
+    ("Assistant Name", r"^(?:rename yourself|call yourself|your (?:new )?name is now)" + _AS),
+    ("Desk Name", r"^(?:change|set) (?:the |my |this )?desk'?s? name" + _AS),
+    ("Desk Name", r"^(?:rename|change the name of) (?:the |my |this )?desk(?! preset| setup)" + _AS),
+    ("Desk Name", r"^(?:call|name) (?:the |my |this )desk (?:to |as )?(.+)$"),
 ]
 
 
@@ -887,11 +991,19 @@ def parse_management(desk, text, addressed):
         if preset or re.search(r"\bpreset\b", m.group(1)):
             return delete_preset(desk, preset)
 
-    m = re.match(r"^(?:rename|change the name of) (.+?)(?: to (.+))?$", t)
+    m = re.match(r"^(?:rename|change the name of) (.+?)"
+                 r"(?: (?:to|as|and (?:call|name) it|called) (.+))?$", t)
     if m:
-        preset, _ = desk.find_preset(m.group(1))
-        if preset or re.search(r"\bpreset\b", m.group(1)):
-            return rename_preset(desk, preset, clean_name(m.group(2) or ""))
+        old, new = m.group(1), m.group(2) or ""
+        preset, positions = desk.find_preset(old)
+        if preset and not new:      # "rename the gaming setup preset game night"
+            words = old.split()
+            tail = words[max(positions) + 1:]
+            while tail and (tail[0] in {"preset", "setup", "mode"} or tail[0] in POLITE):
+                tail = tail[1:]
+            new = " ".join(tail)
+        if preset or re.search(r"\bpreset\b", old):
+            return rename_preset(desk, preset, clean_name(new))
 
     m = re.match(r"^(?:edit|change|update|modify|set) (.+)$", t)
     if m:
@@ -1082,6 +1194,12 @@ INFORMATION = re.compile(
     r"(?:heights?|presets|voices|options)|list)\b")
 
 
+def platform_slips(text):
+    """Common mishearings of platform names."""
+    t = re.sub(r"\b(the|my) (?:self|chef)\b", r"\1 shelf", text)
+    return re.sub(r"\b(the|my) (?:monster|monitored)\b", r"\1 monitor", t)
+
+
 def fix_hearing(text):
     """Strip lead-in words and repair common recognition slips in a request."""
     # "where you create..." is a misheard "will you create..."
@@ -1096,6 +1214,7 @@ def fix_hearing(text):
     t = re.sub(r"^(?:said|sent|sat|semi) (?=(?:the|my|volume|shelf|monitor|workbench)\b)", "set ", t)
     t = re.sub(r"^changed (?=(?:the|my|your|this) )", "change ", t)
     t = re.sub(r"\b(monitor|shelf|workbench) (?:hi|hide) (?=to )", r"\1 height ", t)
+    t = platform_slips(t)
     t = re.sub(r"\bvolume (?:to )?2 (?=\d\d\b)", "volume to ", t)       # "volume two 75"
     t = re.sub(r"\bcold (?=preset\b)", "called ", t)
     t = re.sub(r"\bsound level\b", "volume", t)
@@ -1122,6 +1241,7 @@ def spot_request(desk, text, values):
     Key words, for a sentence said to the desk by name that no strict rule fits.
     Extra or misheard words around them don't matter.
     """
+    text = halfway(text)
     words = text.split()
     said = set(words)
     if INFORMATION.match(text) or STATEMENT.search(text) or said & NOT_NOW or said & EDITING:
@@ -1230,38 +1350,50 @@ def is_request(heard):
         DOWN_VERBS | EDITING
 
 
-YES = {"yes", "yeah", "yep", "yup", "sure", "correct", "affirmative", "confirm",
-       "okay", "ok", "do it", "go ahead", "go for it", "please do", "that's right"}
-NO = re.compile(r"\b(no|nope|nah|cancel|don't|dont|never ?mind|stop|forget it|wrong)\b")
+CANCEL = re.compile(
+    r"^(?:(?:oh|um|uh|actually|no) )*(?:no|nope|nah|cancel(?: that| it)?|never ?mind|"
+    r"forget (?:it|that|about it)|don't(?: worry(?: about it)?)?|stop)(?: thanks| thank you)?$")
+HESITATION = {"um", "uh", "hmm", "huh", "oh", "ah", "er", "well", "so"}
+# words that may surround an answer; anything else means it was other talk
+ANSWER_WORDS = HESITATION | POLITE | {
+    "one", "ones", "both", "of", "them", "i", "meant", "mean", "said", "say", "want", "it's",
+    "is", "yeah", "yes", "make", "do", "preset", "setup", "mode", "platform", "delete", "remove",
+    "rename", "edit", "change", "only", "also", "too", "plus", "all", "3", "everything", "no"}
+NOT_A_NAME = HESITATION | {"the", "a", "yes", "yeah", "okay", "ok", "what", "sorry", "thanks",
+                           "thank", "you", "it", "that", "this", "and", "please"}
+CHATTER = re.compile(r"^(?:i|i'm|he|she|we|they|you|did|do|does|is|are|was|what|what's|why|how|"
+                     r"who|where|when|which|can|could|would|will)\b")
 
 
-def yes_or_no(text):
-    t = normalize(text)
-    if NO.search(t):
-        return "no"
-    words = t.split()
-    if t in YES or (words and words[0] in YES and len(words) <= 4) or (
-            words[:1] in (["yes"], ["confirm"]) and len(words) <= 6):
-        return "yes"
-    return None
+def is_cancel(heard):
+    return bool(CANCEL.match(normalize(heard)))
+
+
+def _only(text, allowed):
+    return all(w in allowed or is_number(w) for w in text.split())
 
 
 def fill(desk, need, heard, installed):
     """Use the answer to a question. None if the answer doesn't fit."""
-    text = normalize(heard)
+    text = fix_hearing(normalize(heard)) or normalize(heard)
     ctx = need.context
     action = ctx.get("action")
 
     if need.slot == "platform":
         platforms = desk.find_platforms(text)
-        if not platforms or len(text.split()) > 8:
+        allowed = ANSWER_WORDS | MOVE_WORDS | set(desk.platform_words())
+        if not platforms or not _only(text, allowed):
             return None
         return build_moves(desk, platforms, ctx["direction"], ctx["amount"],
                            ctx["number"], ctx["relative"])
 
     if need.slot == "preset":
-        preset, _ = desk.find_preset(text)
-        if not preset:
+        preset, positions = desk.find_preset(text)
+        if not preset and action != "delete":
+            preset, positions = desk.sounds_like_preset(text)
+        rest = " ".join(w for i, w in enumerate(text.split()) if i not in positions)
+        name_words = set(normalize(preset["name"]).split()) if preset else set()
+        if not preset or not _only(rest, ANSWER_WORDS | name_words):
             return None
         if action == "delete":
             return delete_preset(desk, preset)
@@ -1270,8 +1402,11 @@ def fill(desk, need, heard, installed):
         return edit_preset(desk, preset, ctx.get("heights", {}))
 
     if need.slot == "name":
-        name = clean_name(strip_polite(heard.lower()))
-        if not name or len(name.split()) > 6:
+        said = normalize(heard)       # the same spelling a name gets inside a command
+        name = clean_name(strip_polite(said))
+        asked_for_it = re.match(r"^(?:call|name) |^it's called ", said)
+        if (not name or len(name.split()) > 5 or set(normalize(name).split()) <= NOT_A_NAME
+                or (CHATTER.match(said) and not asked_for_it)):
             return None
         if action == "save_current":
             return create_from_current(desk, name)
@@ -1285,13 +1420,14 @@ def fill(desk, need, heard, installed):
         heights = dict(ctx.get("heights", {}))
         said = parse_heights(desk, text)
         if not said:
-            # bare numbers answer the missing platforms in order
+            # bare numbers answer the missing platforms in order; one number means all
             missing = [p for p in desk.platforms() if p not in heights]
-            numbers = numbers_in(text.split())
-            if len(numbers) != len(missing):
+            numbers = numbers_in(height_words(text).split())
+            if len(numbers) == 1:
+                numbers *= len(missing)
+            if not numbers or len(numbers) != len(missing):
                 return None
-            top = desk.max_height()
-            said = {p: min(max(n, 0), top) for p, n in zip(missing, numbers)}
+            said = {p: min(max(n, 0), MAX_HEIGHT) for p, n in zip(missing, numbers)}
         heights.update(said)
         if action == "create":
             return create_preset(desk, ctx["name"], heights)
@@ -1315,10 +1451,13 @@ def llm_targets(desk):
 def from_llm(desk, actions, heard, values, installed):
     """Check the LLM's actions against what was really said and build commands."""
     total = Outcome()
-    text = normalize(heard)
+    text = halfway(platform_slips(normalize(heard)))
     tokens = text.split()
     numbers = numbers_in(tokens)
     mentioned = desk.find_platforms(text)
+    # heights said while describing a preset are not also a request to move
+    if any(a.get("do") in ("create_preset", "save_current", "edit_preset") for a in actions):
+        actions = [a for a in actions if a.get("do") != "move"]
 
     for action in actions[:4]:
         do = action.get("do")
@@ -1329,6 +1468,8 @@ def from_llm(desk, actions, heard, values, installed):
         # a name is only believed if its words were really said
         name = clean_name(name.lower()) if name and all(
             w in tokens for w in normalize(name).split()) else None
+        # ...and one that was said is used even if the LLM left it out
+        name = spoken_name(desk, text) or name
         preset = desk.preset_named(target)
         part = None
 
@@ -1349,14 +1490,17 @@ def from_llm(desk, actions, heard, values, installed):
             way = direction_of(text) or direction
             amount = amount_of(text)
             if amount is None:
-                amount = action.get("amount") if action.get("amount") in ("bit", "some", "full") else "some"
+                amount = "full" if action.get("amount") == "full" else "step"
             number, relative = (None, False)
             if numbers:
                 number, relative = _exact_number(tokens)
             if way is None and number is None:
                 continue
-            if not mentioned:                       # never guess the platform
-                part = _ask_platform(desk, way, amount, number, relative)
+            if not mentioned:                       # never take the LLM's guess
+                # "move the camera up" names something else: don't move a platform for it
+                other = any(w not in MOVE_WORDS | {"same", "one"} and not is_number(w)
+                            for w in re.findall(r"\b(?:the|my|that) (\S+)", text))
+                part = _unnamed_move(desk, way, amount, number, relative, assume=not other)
             else:
                 chosen = [target] if target in mentioned else mentioned
                 if len(numbers) > 1:
@@ -1387,6 +1531,8 @@ def from_llm(desk, actions, heard, values, installed):
                     part = ask_for("voice", f"Which voice: {_voice_list(choices)}?",
                                    choices=choices)
             elif target in ("Assistant Name", "Desk Name"):
+                given = re.search(r"\bname\b.*? (?:to|as) (.+)$", text)
+                name = name or (clean_name(given.group(1)) if given else None)
                 if name:
                     result = command(target, name)
                 else:
@@ -1397,7 +1543,13 @@ def from_llm(desk, actions, heard, values, installed):
         elif do == "save_current":
             part = create_from_current(desk, name)
         elif do == "create_preset":
-            part = create_preset(desk, name, parse_heights(desk, text))
+            start = re.search(r"\b(?:create|make|add|save|new|want)\b(.*?)\b(?:preset|setup)\b(.*)$",
+                              text)
+            if start:
+                found, heights = preset_details(desk, start.group(2).strip(), start.group(1))
+            else:
+                found, heights = None, parse_heights(desk, text)
+            part = create_preset(desk, name or found, heights)
         elif do in ("edit_preset", "delete_preset", "rename_preset"):
             # destructive: the preset must have been named out loud
             said, _ = desk.find_preset(text)
@@ -1405,7 +1557,9 @@ def from_llm(desk, actions, heard, values, installed):
             if do == "delete_preset":
                 part = delete_preset(desk, chosen)
             elif do == "rename_preset":
-                part = rename_preset(desk, chosen, name)
+                given = re.search(r"\b(?:to|as) (.+)$", text)
+                part = rename_preset(desk, chosen,
+                                     name or (clean_name(given.group(1)) if given else None))
             else:
                 part = edit_preset(desk, chosen, parse_heights(desk, text))
         elif do == "command" and target in desk.other_commands():
@@ -1432,7 +1586,7 @@ def voice_name(model):
 
 
 def _wording(cmd):
-    """(what is happening, what to ask permission for, words a rewording must keep)."""
+    """(what is happening, words a rewording must keep)."""
     name, value, preset = cmd.get("command"), cmd.get("value"), cmd.get("preset")
 
     def keep(*words):
@@ -1443,48 +1597,46 @@ def _wording(cmd):
         return ((normalize(title), *words),)
 
     if name == "Emergency Stop":
-        return "stopping all movement", "stop all movement", (("stop", "stopping", "stopped", "halt"),)
+        return "stopping all movement", (("stop", "stopping", "stopped", "halt"),)
     m = re.fullmatch(r"(.+?) Platform (Set|Up|Down|Select)", str(name))
     if m:
         platform, kind = m.groups()
         if kind == "Set" and value is not None:
-            unit = "inch" if value == 1 else "inches"
-            return (f"{platform} going to {value} {unit}", f"move the {platform} to {value} {unit}",
-                    keep(platform, value))
+            return f"{platform} going to {value} percent", keep(platform, value)
         way = {"Up": "going up", "Down": "going down", "Select": "selected", "Set": "moving"}[kind]
-        return f"{platform} {way}", f"move the {platform}", keep(platform)
+        return f"{platform} {way}", keep(platform)
     if str(name).endswith(" Toggle"):
         thing = {"microphone": "mic", "assistant": "voice replies"}.get(
             name[:-7].lower(), name[:-7].lower())
         options = (tuple({thing, name[:-7].lower()}),)
         if value is None:
-            return f"toggling the {thing}", f"toggle the {thing}", options
+            return f"toggling the {thing}", options
         state = "on" if value else "off"
-        return f"turning the {thing} {state}", f"turn the {thing} {state}", options + ((state,),)
+        return f"turning the {thing} {state}", options + ((state,),)
     if name == "Volume":
-        return f"volume set to {value}", f"set the volume to {value}", keep(value)
+        return f"volume set to {value}", keep(value)
     if name == "Assistant Speed":
-        return f"speaking speed set to {value}", f"set the speed to {value}", keep(value)
+        return f"speaking speed set to {value}", keep(value)
     if name == "Assistant Model":
         voice = voice_name(value)
-        return f"switching to the {voice} voice", f"use the {voice} voice", keep(voice)
+        return f"switching to the {voice} voice", keep(voice)
     if name == "Assistant Name":
-        return f"my name is now {value}", f"change my name to {value}", keep(value)
+        return f"my name is now {value}", keep(value)
     if name == "Desk Name":
-        return f"the desk is now called {value}", f"rename the desk to {value}", keep(value)
+        return f"the desk is now called {value}", keep(value)
     if name == "Preset":
-        return f"switching to {value}", f"switch to {value}", key(value)
+        return f"switching to {value}", key(value)
     if name == "Create New Preset":
-        return f"saving a new preset called {preset}", f"create the preset {preset}", keep(preset)
+        return f"saving a new preset called {preset}", keep(preset)
     if name == "Create New Preset From Current":
-        return f"saving these heights as {preset}", f"save these heights as {preset}", keep(preset)
+        return f"saving these heights as {preset}", keep(preset)
     if name == "Edit Preset Name":
-        return f"renaming {preset} to {value}", f"rename {preset} to {value}", keep(value)
+        return f"renaming {preset} to {value}", keep(value)
     if name == "Edit Preset Values":
-        return f"updating {preset}", f"update {preset}", key(preset)
+        return f"updating {preset}", key(preset)
     if name == "Delete Preset":
-        return f"deleting {value}", f"delete the {value} preset", key(value)
-    return str(name), str(name), ()
+        return f"deleting {value}", key(value)
+    return str(name), ()
 
 
 def _sentence(parts):
@@ -1496,12 +1648,5 @@ def describe(cmds, notes=()):
     """(plain sentence, words to keep) for commands that are being carried out."""
     worded = [_wording(c) for c in cmds]
     text = _sentence([w[0] for w in worded]) + "." if worded else ""
-    must = tuple(group for w in worded for group in w[2])
+    must = tuple(group for w in worded for group in w[1])
     return " ".join([text, *notes]).strip(), must
-
-
-def permission(cmds):
-    """(plain yes/no question, words to keep) for commands waiting for a yes."""
-    worded = [_wording(c) for c in cmds]
-    question = "Should I " + ", and ".join(w[1] for w in worded) + "?"
-    return question, tuple(group for w in worded for group in w[2] if group[0] not in ("on", "off"))

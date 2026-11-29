@@ -350,7 +350,7 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 width: 124
-                height: Constants.buttonHeight / 2
+                height: Constants.buttonHeight - 16
                 radius: Constants.buttonRadius
                 border.color: Constants.dangerColor
                 border.width: 1

@@ -1,10 +1,10 @@
 [
   {
     "name": "Emergency Stop",
-    "hand": "None",
-    "gesture": "None",
+    "hand": "Either",
+    "gesture": "Fingertips Touching",
     "direction": "None",
-    "movement": "None"
+    "movement": "Backward"
   },
   {
     "name": "Camera Toggle",
@@ -15,8 +15,8 @@
   },
   {
     "name": "Microphone Toggle",
-    "hand": "Left",
-    "gesture": "Middle",
+    "hand": "Both",
+    "gesture": "Fingertips Touching",
     "direction": "None",
     "movement": "None"
   },
@@ -53,13 +53,13 @@
     "hand": "Right",
     "gesture": "Palm Up",
     "direction": "None",
-    "movement": "Up"
+    "movement": "None"
   },
   {
     "name": "Shelf Platform Up",
     "hand": "Right",
     "gesture": "One",
-    "direction": "Up",
+    "direction": "None",
     "movement": "None"
   },
   {
@@ -67,20 +67,20 @@
     "hand": "Right",
     "gesture": "Palm Up",
     "direction": "None",
-    "movement": "Up"
+    "movement": "None"
   },
   {
     "name": "Monitor Platform Down",
     "hand": "Right",
     "gesture": "Palm Down",
     "direction": "None",
-    "movement": "Down"
+    "movement": "None"
   },
   {
     "name": "Shelf Platform Down",
     "hand": "Right",
     "gesture": "One",
-    "direction": "Down",
+    "direction": "None",
     "movement": "None"
   },
   {
@@ -88,6 +88,6 @@
     "hand": "Right",
     "gesture": "Palm Down",
     "direction": "None",
-    "movement": "Down"
+    "movement": "None"
   }
 ]

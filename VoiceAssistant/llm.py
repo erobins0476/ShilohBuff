@@ -3,12 +3,13 @@ The local LLM (Ollama). It does two jobs:
 
   interpret()    - is this speech meant for the desk, and what should it do?
                    (low temperature, answer forced into a fixed JSON shape)
-  Speaker.say()  - word a line the desk says out loud, then CHECK it
+  Speaker.say()  - word a report or a bit of chat, then CHECK it
 
 A small model likes to pad, parrot its instructions and claim things that did
 not happen. So it is given very little to read (a few examples, no list of
 rules), and every line is checked by problem() before it is spoken. If two tries
 fail the check, the plain sentence written by the code is spoken instead.
+Questions and facts are not sent here: a small model garbles them.
 
 The LLM never runs anything. commands.from_llm() checks its answer first.
 
@@ -35,9 +36,6 @@ KEEP_ALIVE = "60m"       # keep the model in memory this long after a request
 SHOW_TIMING = True
 SHOW_REJECTED = True     # print lines that failed the check, and why
 LLM_PHRASING = True      # False: speak the plain sentences at once (faster, less varied)
-# These are always spoken exactly as the code wrote them: a small model garbles
-# questions and facts. Remove a kind to have the LLM reword it.
-PLAIN_KINDS = {"ask", "confirm", "answer", "wake"}
 HISTORY_TURNS = 2        # exchanges remembered for follow-up questions
 HISTORY_SECONDS = 45     # forget them after this long
 RECENT_LINES = 6         # try not to repeat these
@@ -75,6 +73,20 @@ def post(messages, response_format, temperature, max_tokens):
     return result if isinstance(result, dict) else None
 
 
+def warm_up():
+    """Have Ollama load the model now, so the first request isn't the slow one."""
+    request = urllib.request.Request(
+        f"{OLLAMA_URL}/api/chat",
+        data=json.dumps({"model": MODEL, "messages": [], "keep_alive": KEEP_ALIVE}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            response.read()
+    except Exception as e:
+        print(f"LLM not ready: {e}")
+
+
 def clean(text):
     """Make a line safe to speak: no thinking text, markdown or emojis."""
     text = re.sub(r"<think>.*?</think>", "", str(text), flags=re.DOTALL)
@@ -94,7 +106,7 @@ def _interpret_format(targets):
                 "edit_preset", "rename_preset", "delete_preset", "command"]},
             "target": {"type": "string", "enum": targets},
             "direction": {"type": "string", "enum": ["up", "down", "none"]},
-            "amount": {"type": "string", "enum": ["bit", "some", "full", "none"]},
+            "amount": {"type": "string", "enum": ["step", "full", "none"]},
             "state": {"type": "string", "enum": ["on", "off", "none"]},
             "name": {"type": "string"},
         },
@@ -128,7 +140,7 @@ def _interpret_prompt(desk, name, mode):
         "speaker wants. The words come from speech recognition and may contain mistakes.",
         heard,
         "",
-        f"Platforms (height 0 to {desk.max_height()} inches): {', '.join(desk.platforms())}.",
+        f"Platforms (height 0 to {commands.MAX_HEIGHT} percent): {', '.join(desk.platforms())}.",
         f"Presets: {presets}.",
         f"Toggles: {', '.join(desk.toggles())}.",
         f"Other commands: {', '.join(desk.other_commands()) or 'none'}.",
@@ -143,12 +155,12 @@ def _interpret_prompt(desk, name, mode):
         '"would you mind ..." followed by an action are commands.',
         'actions: one entry per thing to do; empty for questions and chat. Use "none" or "" '
         "for fields that do not apply. If they did not say which platform, use target "
-        '"none". Match presets by meaning.',
+        '"none". Match presets by meaning. Always copy a name they gave into "name".',
         "Examples:",
         '"can you turn the camera off" -> yes, command, toggle Camera Toggle off',
         '"i feel like playing some games" -> yes, command, preset Gaming Setup'
         if desk.preset_named("Gaming Setup") else "",
-        '"the monitor is too low for me" -> yes, command, move Monitor up, amount some',
+        '"the monitor is too low for me" -> yes, command, move Monitor up, amount step',
         '"i can\'t see what i\'m doing with that camera watching" -> unsure',
         '"my friend has a desk like this" -> no',
     ])
@@ -182,23 +194,11 @@ REPLY_FORMAT = {"type": "object", "properties": {"reply": {"type": "string"}},
 # far better than rules, which it tends to repeat out loud.
 STYLES = {
     "report": ("Say what the desk is doing in one short sentence.", [
-        ("Monitor going to 3 inches.", "Sending the Monitor to 3 inches."),
+        ("Monitor going to 30 percent.", "Sending the Monitor to 30 percent."),
         ("Switching to the Movie preset.", "Movie preset, coming right away."),
         ("Turning the mic off.", "Okay, mic going off."),
     ]),
-    "ask": ("Ask this question in your own words, briefly.", [
-        ("What should I call the new preset?", "What name should this preset get?"),
-        ("Which preset?", "Which preset do you mean?"),
-    ]),
-    "confirm": ("Ask for a yes or no. It has not been done.", [
-        ("Delete the Movie preset? Yes or no?", "Delete the Movie preset, yes or no?"),
-        ("Rename the desk to Lab? Yes or no?", "Should I rename the desk to Lab?"),
-    ]),
-    "answer": ("Give this answer in one short, natural sentence.", [
-        ("The Shelf is at 4 inches.", "The Shelf is sitting at 4 inches."),
-        ("The camera is off.", "Right now the camera is off."),
-    ]),
-    "chat": ("Reply in one short, clever sentence.", [
+    "chat": ("Reply in one short, clever sentence. Never ask a question.", [
         ("thank you", "Anytime."),
         ("how are you", "Level and steady, like any good desk."),
     ]),
@@ -218,8 +218,8 @@ CLAIM = re.compile(
     r"(?:turn|switch|chang|mov|set|creat|delet|sav|updat|stopp?|start|rais|lower|adjust|"
     r"open|clos|renam)\w*|computer (?:changed|turned|set|moved)|you are (?:now )?looking)\b")
 DIRECTIONS = {"up", "down", "raise", "raising", "raised", "lower", "lowering", "lowered"}
-MAX_WORDS = {"report": 12, "ask": 16, "confirm": 16, "answer": 18, "chat": 20}
-FALLBACK_WAKE = ("Yes?", "Listening.", "Go ahead.")
+MAX_WORDS = {"report": 12, "chat": 20}
+WAKE_LINES = ("Yes?", "Listening.", "Go ahead.")
 
 
 def _numbers(text):
@@ -231,11 +231,11 @@ def _has(text, phrase):
                      commands.normalize(text)) is not None
 
 
-def problem(line, kind, source, must=(), heard=""):
+def problem(line, kind, source, must=()):
     """Why this line should not be spoken, or None if it is fine."""
     low = line.lower().replace("’", "'")
     words = commands.normalize(line).split()
-    said = set(commands.normalize(source).split()) | set(commands.normalize(heard or "").split())
+    said = set(commands.normalize(source).split())
     if not words:
         return "empty"
     if len(words) > max(MAX_WORDS[kind], len(source.split()) + 5):
@@ -245,6 +245,8 @@ def problem(line, kind, source, must=(), heard=""):
     padding = PADDING.search(low)
     if padding and not _has(source, padding.group(0)):
         return f'padding: "{padding.group(0)}"'
+    if "?" in line:
+        return "asks a question"          # only the code asks for missing details
     if kind == "chat":
         claim = CLAIM.search(low)
         return f'claims an action: "{claim.group(0)}"' if claim else None
@@ -261,16 +263,6 @@ def problem(line, kind, source, must=(), heard=""):
     for a, b in (("on", "off"), ("off", "on")):
         if (a,) in must and b in words and b not in said:
             return "says the opposite"
-    if kind == "report" and "?" in line:
-        return "asks instead of telling"
-    if kind in ("ask", "confirm") and "?" not in line and "yes" not in words:
-        return "not a question"
-    if kind == "confirm" and re.search(r"\b(done|i have|i've|has been|is now)\b", low):
-        return "says it already happened"
-    if kind == "answer":
-        claim = CLAIM.search(low)
-        if claim and not _has(source, claim.group(0)):
-            return f'claims an action: "{claim.group(0)}"'
     return None
 
 
@@ -281,7 +273,6 @@ class Speaker:
         self.recent = deque(maxlen=RECENT_LINES)
         self._history = deque(maxlen=HISTORY_TURNS)   # (heard, reply)
         self._history_time = 0.0
-        self._wake = deque()
         self._wake_turn = 0
 
     def history(self):
@@ -297,13 +288,13 @@ class Speaker:
         return (f"You are {name}, the voice of a desk with motorized platforms: sharp, warm "
                 f"and brief. Reply with only the words you say out loud. {task}")
 
-    def say(self, name, kind, text, must=(), heard=None, fallback=None):
+    def say(self, name, kind, text, must=(), fallback=None):
         """
-        A line to speak. text is the correct plain sentence (for "chat" it is what
-        the person said). Always returns something to say.
+        A line to speak. For "report", text is the correct plain sentence; for
+        "chat" it is what the person said. Always returns something to say.
         """
         plain = fallback or text
-        if not LLM_PHRASING or kind in PLAIN_KINDS:
+        if not LLM_PHRASING:
             return plain
         task, examples = STYLES[kind]
         messages = [{"role": "system", "content": self._voice(name, task)}]
@@ -319,7 +310,7 @@ class Speaker:
             if result is None:
                 break
             line = clean(result.get("reply", ""))
-            why = problem(line, kind, source, must, heard)
+            why = problem(line, kind, source, must)
             if why:
                 if SHOW_REJECTED:
                     print(f"(not said, {why}: {line!r})")
@@ -331,31 +322,6 @@ class Speaker:
         self.recent.append(chosen)
         return chosen
 
-    # ---- wake acknowledgements, written ahead so there is no delay ----
-
-    def refill_wake_lines(self, name):
-        if len(self._wake) >= 3 or not LLM_PHRASING or "wake" in PLAIN_KINDS:
-            return
-        form = {"type": "object",
-                "properties": {"lines": {"type": "array", "items": {"type": "string"}}},
-                "required": ["lines"]}
-        task = ("Someone said your name. Give six different replies of one to three words "
-                "that show you are listening.")
-        result = post([{"role": "system", "content": self._voice(name, task)},
-                       {"role": "user", "content": name}], form, 0.9, 120)
-        for line in (result or {}).get("lines", []):
-            line = clean(line)
-            if (line and line not in self._wake and len(line.split()) <= 3
-                    and not PADDING.search(line.lower()) and not CLAIM.search(line.lower())):
-                self._wake.append(line)
-
-    def wake_line(self, name):
-        if not self._wake:
-            self.refill_wake_lines(name)
-        if self._wake:
-            return self._wake.popleft()
+    def wake_line(self):
         self._wake_turn += 1
-        return FALLBACK_WAKE[self._wake_turn % len(FALLBACK_WAKE)]
-
-    def forget_wake_lines(self):
-        self._wake.clear()
+        return WAKE_LINES[self._wake_turn % len(WAKE_LINES)]

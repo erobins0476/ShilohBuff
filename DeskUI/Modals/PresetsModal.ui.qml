@@ -10,15 +10,13 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 640
-    height: 440
+    width: 600
+    height: 400
     padding: 20
 
     readonly property int contentInset: 12
 
     Overlay.modal: Rectangle { color: "#99000000" }
-
-    readonly property var heightOptions: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 } }
     exit:  Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 150 } }
@@ -98,82 +96,45 @@ Popup {
     }
 
     // Components
-    component StyledCombo: ComboBox {
-        id: combo
-        property string selected: ""
+    component PercentField: TextField {
+        id: field
+        property int value: 0
+
+        signal committed(int newValue)
+
         implicitHeight: 32
         font.pixelSize: 13
+        color: Constants.textPrimaryColor
+        leftPadding: 10
+        verticalAlignment: Text.AlignVCenter
+        selectByMouse: true
+        inputMethodHints: Qt.ImhDigitsOnly
+        validator: RegularExpressionValidator { regularExpression: /[0-9]{0,3}/ }
 
-        function syncIndex() {
-            var i = find(selected)
-            currentIndex = i >= 0 ? i : 0
+        function syncText() {
+            text = value.toString()
         }
-        onSelectedChanged: syncIndex()
-        onModelChanged: syncIndex()
-        Component.onCompleted: syncIndex()
+        onValueChanged: syncText()
+        Component.onCompleted: syncText()
+        onActiveFocusChanged: if (activeFocus) Qt.callLater(field.selectAll)
+
+        onEditingFinished: {
+            var v = Math.min(parseInt(text), 100)
+            if (!isNaN(v) && v !== value)
+                field.committed(v)
+            syncText()
+        }
+        Keys.onEscapePressed: function(event) {
+            syncText()
+            field.focus = false
+            event.accepted = true
+        }
 
         background: Rectangle {
             radius: Constants.buttonRadius
-            color: combo.hovered ? Constants.cardBorderColor : Constants.cardBackgroundColor
-            border.color: combo.visualFocus ? Constants.primaryColor : Constants.cardBorderColor
+            color: field.hovered ? Constants.cardBorderColor : Constants.cardBackgroundColor
+            border.color: field.activeFocus ? Constants.primaryColor : Constants.cardBorderColor
             border.width: 1
-        }
-
-        contentItem: Text {
-            leftPadding: 10
-            rightPadding: 26
-            text: combo.displayText
-            font: combo.font
-            color: Constants.textPrimaryColor
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-
-        indicator: Text {
-            x: combo.width - width - 12
-            y: (combo.height - height) / 2
-            text: "\u25BE"
-            font.pixelSize: 12
-            color: Constants.textMutedColor
-        }
-
-        delegate: ItemDelegate {
-            id: optionRow
-            width: combo.width
-            height: 30
-            highlighted: combo.highlightedIndex === index
-
-            contentItem: Text {
-                text: modelData
-                font: combo.font
-                color: Constants.textPrimaryColor
-                verticalAlignment: Text.AlignVCenter
-                leftPadding: 4
-            }
-            background: Rectangle {
-                color: optionRow.highlighted ? Constants.cardBorderColor : "transparent"
-                radius: 4
-            }
-        }
-
-        popup: Popup {
-            y: combo.height + 2
-            width: combo.width
-            implicitHeight: Math.min(contentItem.implicitHeight + 2, 220)
-            padding: 1
-
-            contentItem: ListView {
-                clip: true
-                implicitHeight: contentHeight
-                model: combo.popup.visible ? combo.delegateModel : null
-                currentIndex: combo.highlightedIndex
-                ScrollBar.vertical: ScrollBar { }
-            }
-            background: Rectangle {
-                color: Constants.cardBackgroundColor
-                border.color: Constants.cardBorderColor
-                radius: Constants.buttonRadius
-            }
         }
     }
 
@@ -184,7 +145,6 @@ Popup {
         property int monitorSetting: 0
         property int shelfSetting: 0
         property int workbenchSetting: 0
-        property var heightModel: []
         property Item dragLayer: null
         property bool editing: false
         readonly property bool dragging: gripMouse.drag.active
@@ -343,28 +303,25 @@ Popup {
                     }
                 }
 
-                StyledCombo {
+                PercentField {
                     Layout.preferredWidth: 64
                     Layout.alignment: Qt.AlignVCenter
-                    model: row.heightModel
-                    selected: row.monitorSetting.toString()
-                    onActivated: function(i) { row.edited("monitorValue", parseInt(currentText)) }
+                    value: row.monitorSetting
+                    onCommitted: function(newValue) { row.edited("monitorValue", newValue) }
                 }
 
-                StyledCombo {
+                PercentField {
                     Layout.preferredWidth: 64
                     Layout.alignment: Qt.AlignVCenter
-                    model: row.heightModel
-                    selected: row.shelfSetting.toString()
-                    onActivated: function(i) { row.edited("shelfValue", parseInt(currentText)) }
+                    value: row.shelfSetting
+                    onCommitted: function(newValue) { row.edited("shelfValue", newValue) }
                 }
 
-                StyledCombo {
+                PercentField {
                     Layout.preferredWidth: 64
                     Layout.alignment: Qt.AlignVCenter
-                    model: row.heightModel
-                    selected: row.workbenchSetting.toString()
-                    onActivated: function(i) { row.edited("workbenchValue", parseInt(currentText)) }
+                    value: row.workbenchSetting
+                    onCommitted: function(newValue) { row.edited("workbenchValue", newValue) }
                 }
 
                 Item {
@@ -525,7 +482,6 @@ Popup {
                     monitorSetting: monitorValue
                     shelfSetting: shelfValue
                     workbenchSetting: workbenchValue
-                    heightModel: root.heightOptions
                     dragLayer: dragLayerItem
 
                     onEdited: function(field, value) {
@@ -551,7 +507,7 @@ Popup {
             Layout.rightMargin: root.contentInset
 
             Text {
-                text: "All heights are in inches"
+                text: "All heights are percentages"
                 color: Constants.textMutedColor
                 font.pixelSize: 12
             }
