@@ -24,8 +24,9 @@ get_state() must return (it is called from a background thread, keep it quick):
 While a platform is moving, report the height it is heading to, so that two
 "a bit higher" in a row add up.
 
-The command dicts are listed at the top of commands.py. The assistant never
-moves the desk or writes a file: your controller does that.
+The command dicts are listed at the top of commands.py. Each also has "text":
+the words that led to it (a follow-up answer is added after " | "). The
+assistant never moves the desk or writes a file: your controller does that.
 
 Assistant Name, Assistant Model, Assistant Speed, Volume and Desk Name are read
 from settings.json, and re-read whenever the file changes.
@@ -39,7 +40,6 @@ the name):
 With the microphone:
     python VoiceAssistant/voice_assistant.py
 """
-
 import json
 import queue
 import re
@@ -47,9 +47,14 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 
+# lets Python find the files next to this one
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import answers
 import commands
 import llm
 import tts
@@ -70,11 +75,13 @@ class Pending:
     """A question the desk has asked and is waiting to have answered."""
     need: commands.Need = None                      # something missing, or...
     confirm: list = field(default_factory=list)     # ...commands awaiting a "yes"
+    heard: str = ""                                 # what started it
     expires: float = 0.0
 
 
 class VoiceAssistant(QObject):
-    commandRecognized = Signal(object)    # a command dict
+    # a command dict; "text" holds the words that led to it
+    commandRecognized = Signal(object)
 
     def __init__(self, get_state=None, vocalize=False, voice=None, speed=None,
                  data_dir=None, device=None, parent=None):
@@ -93,6 +100,7 @@ class VoiceAssistant(QObject):
         self._lock = threading.RLock()
         self._generation = 0       # goes up on emergency stop: older work is dropped
         self._pending = None
+        self._heard = ""           # the words behind whatever is being handled
         self._recent = {}          # commands voice emitted -> when
         self._settling = {}        # slider announcements -> (due, command)
         self._jobs = queue.Queue()
@@ -185,20 +193,20 @@ class VoiceAssistant(QObject):
     def submit_text(self, text, mode="direct"):
         """Act on typed text as if it had been heard (for testing)."""
         if commands.is_emergency(text):
-            self._on_emergency()
+            self._on_emergency(text)
         else:
             self._on_utterance(text, mode)
 
     # ============================== from the listener ==============================
 
-    def _on_utterance(self, text, mode):
-        self._jobs.put(("heard", text, mode, self._generation, time.monotonic()))
+    def _on_utterance(self, text, mode, heard=None):
+        self._jobs.put(("heard", text, mode, self._generation, time.monotonic(), heard or text))
 
-    def _on_emergency(self):
+    def _on_emergency(self, heard="emergency stop"):
         """Runs at once, ahead of anything waiting for the LLM."""
         with self._lock:
             self._cancel_everything()
-            self._emit(commands.command("Emergency Stop"), self._generation)
+            self._emit(commands.command("Emergency Stop"), self._generation, heard)
             self._jobs.put(("stopped",))
 
     def _cancel_everything(self):
@@ -241,24 +249,22 @@ class VoiceAssistant(QObject):
     def _run_job(self, job):
         kind = job[0]
         if kind == "heard":
-            _, text, mode, generation, when = job
+            _, text, mode, generation, when, heard = job
             self._refresh_settings()
             if time.monotonic() - when > STALE_SECONDS:
                 print(f'Too old, ignored: "{text}"')
             elif generation == self._generation:
+                self._heard = heard
                 self._handle(text, mode, generation)
         elif kind == "wake" and self._vocalize:
             generation = self._generation
-            line = self.speaker.wake_line(self.name)
-            if line:
-                self._say(line, generation)
-                self.listener.open_window(WINDOW_SECONDS, "direct")
+            self._say(self.speaker.wake_line(self.name), generation)
+            self.listener.open_window(WINDOW_SECONDS, "direct")
         elif kind == "stopped" and self._vocalize:
             generation = self._generation
-            line = self.speaker.write(
-                self.name, "All movement has just been stopped for safety. Say so very "
-                "briefly. Do not use the word emergency.")
-            self._say(line, generation)
+            self._say(self.speaker.say(
+                self.name, "report", "All movement stopped.",
+                (("stop", "stopped", "halt", "halted"),)), generation)
         elif kind == "announce":
             self._speak_about(job[1], job[2])
         elif kind == "warm_up":
@@ -275,14 +281,34 @@ class VoiceAssistant(QObject):
             return
 
         outcome = commands.parse(self.desk, text, self._values, tts.list_voices(),
-                                 addressed=mode != "overheard")
+                                 addressed=mode != "overheard", named=mode == "direct")
         if outcome is not None:
             self._act(outcome, text, generation)
             return
 
-        # no rule fits: ask the LLM
-        if mode == "overheard" and not self.desk.relevant(text):
+        # no rule fits
+        question = answers.is_question(text)
+        relevant = self.desk.relevant(text)
+        if mode == "overheard" and (not relevant or len(text.split()) > 14):
             return
+        # after a reply, stray noise and chatter get no answer
+        if mode == "follow_up" and not relevant:
+            if question:
+                self._tell(text, generation)
+            return
+        if (mode != "overheard" and answers.asks(text) and not commands.is_request(text)
+                and self._tell(text, generation)):
+            return
+
+        # saving heights without the name: clear enough to offer, not to just do
+        if mode == "overheard" and len(text.split()) <= 16:
+            plain = commands.fix_hearing(commands.normalize(text))
+            if plain.split()[:1] and plain.split()[0] in {"create", "save", "make"}:
+                saved = commands.save_current_request(self.desk, plain)
+                if saved and saved.commands:
+                    self._ask_to_confirm(saved.commands, text, generation)
+                    return
+
         history = () if mode == "overheard" else self.speaker.history()
         meaning = llm.interpret(self.desk, text, self.name, mode, history)
         if meaning is None or generation != self._generation:
@@ -290,15 +316,17 @@ class VoiceAssistant(QObject):
         for_desk, kind = meaning["for_desk"], meaning["kind"]
         if mode != "direct" and for_desk == "no":
             return
-        if kind != "command":
-            if mode != "overheard":       # questions and chat need the name
-                self._converse(text, generation)
+        if kind != "command" and meaning["actions"] and commands.is_request(text):
+            kind = "command"              # "can you ...?" is a request
+        if kind != "command":             # questions and chat need the name
+            if mode == "direct" or (mode == "follow_up" and question):
+                self._converse(text, generation, asked=kind == "question")
             return
         outcome = commands.from_llm(self.desk, meaning["actions"], text,
                                     self._values, tts.list_voices())
         if not (outcome.commands or outcome.need or outcome.notes):
-            if mode != "overheard":
-                self._converse(text, generation, nothing_done=True)
+            if mode == "direct":
+                self._sorry(text, generation)
             return
         if for_desk == "unsure" and mode != "direct":
             if outcome.commands:
@@ -313,6 +341,7 @@ class VoiceAssistant(QObject):
             answer = commands.yes_or_no(text)
             if answer == "yes":
                 self._pending = None
+                self._heard = f"{pending.heard} | {self._heard}"
                 self._act(commands.Outcome(commands=pending.confirm), text, generation,
                           confirmed=True)
                 return True
@@ -321,8 +350,7 @@ class VoiceAssistant(QObject):
         if answer == "no" and short:
             self._pending = None
             if self._vocalize:
-                self._say(self.speaker.write(
-                    self.name, "Briefly accept that you will not do it.", text), generation)
+                self._say(self.speaker.say(self.name, "report", "Okay, leaving it."), generation)
             return True
         if pending.confirm:
             return False
@@ -332,13 +360,13 @@ class VoiceAssistant(QObject):
             if mode == "overheard":       # don't take a name from background talk
                 return False
             other = commands.parse(self.desk, text, self._values, tts.list_voices(), True)
-            if other and other.commands and not self.desk.preset_named(
-                    other.commands[0]["command"]):
+            if other and other.commands and other.commands[0]["command"] != "Preset":
                 return False              # a new command, not a name
         outcome = commands.fill(self.desk, need, text, tts.list_voices())
         if outcome is None:
             return False
         self._pending = None
+        self._heard = f"{pending.heard} | {self._heard}"
         self._act(outcome, text, generation)
         return True
 
@@ -346,15 +374,17 @@ class VoiceAssistant(QObject):
 
     @staticmethod
     def _key(cmd):
-        return json.dumps(cmd, sort_keys=True, default=str)
+        return json.dumps({k: v for k, v in cmd.items() if k != "text"},
+                          sort_keys=True, default=str)
 
-    def _emit(self, cmd, generation):
+    def _emit(self, cmd, generation, heard):
         with self._lock:
             if generation != self._generation:
                 return False
             self._recent[self._key(cmd)] = time.monotonic()
-            print(f"Command: {cmd}")
-            self.commandRecognized.emit(dict(cmd))
+            payload = {**cmd, "text": heard}
+            print(f"Command: {payload}")
+            self.commandRecognized.emit(payload)
             return True
 
     def _act(self, outcome, heard, generation, confirmed=False):
@@ -364,41 +394,40 @@ class VoiceAssistant(QObject):
             needs_yes = cmd["command"] in commands.CONFIRM_COMMANDS and not confirmed
             (later if needs_yes else now).append(cmd)
 
-        turning_on = any(c["command"] == "Assistant Toggle" and c.get("value") == "on"
+        turning_on = any(c["command"] == "Assistant Toggle" and c.get("value") is True
                          for c in now)
         was_vocal = self._vocalize
         for cmd in now:
-            if not self._emit(cmd, generation):
+            if not self._emit(cmd, generation, self._heard):
                 return
             if cmd["command"] in SETTING_KEYS:
                 self._apply(cmd["command"], cmd.get("value"))
         if not (was_vocal or turning_on):
             return          # silent: anything needing a question is dropped
 
-        facts = [commands.describe(c) for c in now] + outcome.notes
+        text, must = commands.describe(now, outcome.notes)
         if outcome.need:
-            self._ask(Pending(need=outcome.need),
-                      f"Ask one short question to find out {outcome.need.question}.",
-                      heard, "; ".join(facts), generation)
+            self._ask(Pending(need=outcome.need), "ask", outcome.need.question,
+                      heard, generation, before=text)
         elif later:
-            self._ask_to_confirm(later, heard, generation, facts)
-        elif facts:
-            line = self.speaker.write(self.name, "Briefly tell them what is happening now.",
-                                      heard, "; ".join(facts))
-            self._finish(line, heard, generation)
+            self._ask_to_confirm(later, heard, generation, before=text)
+        elif text and (self._vocalize or turning_on):
+            self._finish(self.speaker.say(self.name, "report", text, must), heard, generation)
 
-    def _ask_to_confirm(self, cmds, heard, generation, facts=()):
+    def _ask_to_confirm(self, cmds, heard, generation, before=""):
         if not self._vocalize:
             return
-        wanted = "; ".join(commands.describe(c) for c in cmds)
-        self._ask(Pending(confirm=list(cmds)),
-                  "Ask them to say yes or no before you do this. It has NOT happened "
-                  f"yet: {wanted}.", heard, "; ".join(facts), generation)
+        question, must = commands.permission(cmds)
+        self._ask(Pending(confirm=list(cmds)), "confirm", question, heard, generation,
+                  must=must, before=before)
 
-    def _ask(self, pending, task, heard, facts, generation):
-        line = self.speaker.write(self.name, task, heard, facts or None)
-        if not line or generation != self._generation or not self._vocalize:
+    def _ask(self, pending, kind, question, heard, generation, must=(), before=""):
+        line = self.speaker.say(self.name, kind, question, must)
+        if before:      # something else is already happening: say that first
+            line = f"{before} {line}"
+        if generation != self._generation or not self._vocalize:
             return
+        pending.heard = self._heard
         pending.expires = time.monotonic() + 60       # until we know how long it takes
         self._pending = pending
         seconds = self._say(line, generation)
@@ -406,24 +435,47 @@ class VoiceAssistant(QObject):
         self.speaker.remember(heard, line)
         self.listener.open_window(ANSWER_WINDOW, "follow_up")
 
-    def _converse(self, heard, generation, nothing_done=False):
+    def _tell(self, heard, generation):
+        """Answer a question from what the desk knows. False if it isn't one of those."""
+        values = {**self._values, "Assistant Model": tts.get_voice()}
+        known = answers.desk_answer(self.desk, heard, values, tts.list_voices(), self.name)
+        if not known:
+            return False
+        if self._vocalize:
+            line = known.text if known.plain else self.speaker.say(
+                self.name, "answer", known.text, known.must, heard=heard)
+            self._finish(line, heard, generation)
+        return True
+
+    def _converse(self, heard, generation, asked=False):
+        """Questions and chat. Nothing is done here, and the reply may not say it was."""
         if not self._vocalize:
             return
-        task = ("You could not match that to anything the desk can do, so nothing was done. "
-                "Say so briefly and ask them to put it another way." if nothing_done else
-                "Reply to them. For questions about the desk, use only the facts. If you "
-                "don't know, say so.")
-        facts = llm.facts_about(self.desk, self._values, tts.list_voices())
-        self._finish(self.speaker.write(self.name, task, heard, facts), heard, generation)
+        asked = asked or answers.asks(heard)
+        if commands.is_request(heard):
+            self._sorry(heard, generation)      # don't answer a request with a status report
+        elif asked and self._tell(heard, generation):
+            return
+        elif asked and self.desk.relevant(heard):
+            # never let the model improvise facts about the desk
+            self._finish("I'm not sure about that one.", heard, generation)
+        elif not self.desk.relevant(heard) and (
+                answers.is_question(heard) or answers.SMALL_TALK.search(heard)):
+            self._finish(self.speaker.say(self.name, "chat", heard,
+                                          fallback="That one's beyond me."), heard, generation)
+        else:
+            self._sorry(heard, generation)
+
+    def _sorry(self, heard, generation):
+        if self._vocalize:      # fixed wording: instant, and nothing to get wrong
+            self._finish("Sorry, I didn't get that.", heard, generation)
 
     def _speak_about(self, cmd, generation):
         if not self._vocalize or generation != self._generation:
             return
         self._refresh_settings()
-        line = self.speaker.write(
-            self.name, "Someone used the touchscreen or a hand gesture. Briefly announce "
-            "what is happening.", facts=commands.describe(cmd))
-        self._say(line, generation)
+        text, must = commands.describe([cmd])
+        self._say(self.speaker.say(self.name, "report", text, must), generation)
 
     def _finish(self, line, heard, generation):
         """Say a reply, then listen for a follow-up without needing the name."""
@@ -485,14 +537,14 @@ def main():
         """Stands in for your controller, so follow-up commands make sense."""
         name, value = cmd["command"], cmd.get("value")
         m = re.fullmatch(r"(.+) Platform Set", name)
-        preset = assistant.desk.preset_named(name)
+        preset = assistant.desk.preset_named(value) if name == "Preset" else None
         if m:
             state["heights"][m.group(1)] = value
         elif preset:
             for platform in state["heights"]:
                 state["heights"][platform] = preset.get(assistant.desk.value_key(platform), 0)
         elif name == "Assistant Toggle":
-            assistant.set_vocalize(value == "on")
+            assistant.set_vocalize(value)
 
     assistant.commandRecognized.connect(pretend_controller, Qt.DirectConnection)
     try:

@@ -100,7 +100,7 @@ class SpeechGate:
     """
 
     def __init__(self, mic_rate, block_seconds, threshold=0.5,
-                 preroll_seconds=0.5, hangover_seconds=1.0, enabled=True):
+                 preroll_seconds=0.5, hangover_seconds=0.75, enabled=True):
         self.threshold = threshold
         self.preroll_blocks = max(1, round(preroll_seconds / block_seconds))
         self.hangover_blocks = max(1, round(hangover_seconds / block_seconds))
@@ -122,11 +122,16 @@ class SpeechGate:
         self.preroll = deque(maxlen=self.preroll_blocks)
         self.quiet = 0          # silent blocks since speech was last heard
         self.open = False
+        self.ended = False
         if self.vad:
             self.vad.reset()
 
     def process(self, raw):
-        """Chunks to pass on to Vosk for this mic chunk (empty list = skip)."""
+        """
+        Chunks to pass on to Vosk for this mic chunk (empty list = skip).
+        Sets self.ended when this chunk is where the speech finished.
+        """
+        self.ended = False
         if self.vad is None:
             return [raw]
         speech = self.vad.probability(raw) >= self.threshold
@@ -143,6 +148,7 @@ class SpeechGate:
             if self.quiet <= self.hangover_blocks:
                 return [raw]
             self.open = False          # speech is over: let Vosk finish the sentence
+            self.ended = True
             self.preroll.clear()
             return [raw, self.silence]
         self.preroll.append(raw)

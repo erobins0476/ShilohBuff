@@ -44,9 +44,20 @@ DEBUG_PRINT = True       # print what was heard
 WINDOW_SECONDS = 5.0     # time to start talking after the name or a reply
 MAX_WINDOW_SECONDS = 15.0
 NAME_SIMILARITY = 0.82   # 0..1: how close a word must be to the name
+ECHO_SECONDS = 1.0       # speech starting this soon after a reply may be its echo
+ECHO_SIMILARITY = 0.62   # 0..1: how close to the end of the reply counts as echo
 MIN_WORDS = 2            # shorter overheard sentences are treated as noise
 USE_VAD = True
 VAD_THRESHOLD = 0.5      # 0..1: higher = needs clearer speech to count
+
+# A sentence starting with one of these is likely a real request, not our echo
+REQUEST_WORDS = {"turn", "set", "move", "raise", "lower", "switch", "change", "make", "stop",
+                 "open", "close", "delete", "save", "create", "activate", "go", "send", "put",
+                 "monitor", "shelf", "workbench", "yes", "no", "cancel", "higher", "actually"}
+
+# right after the name, these mean it is being told to do something
+ORDERS = {"set", "sent", "semi", "turn", "change", "raise", "lower", "activate", "switch",
+          "create", "rename", "move", "open", "reveal", "delete", "save"}
 
 # "my computer", "a computer": talking ABOUT it, not to it
 NOT_ADDRESSING = {"a", "an", "the", "my", "your", "this", "that", "new", "his", "her",
@@ -55,24 +66,60 @@ NOT_ADDRESSING = {"a", "an", "the", "my", "your", "this", "that", "new", "his", 
 
 def find_name(text, name):
     """
-    Look for the assistant's name. Returns (found, the sentence without it).
-    Short names must match exactly; longer ones may be slightly off.
+    Look for the assistant's name. Returns (found, the request without it).
+    Short names must match exactly; longer ones may be slightly off. If a real
+    sentence follows the name, anything before it is dropped.
     """
     words = text.split()
     target = re.sub(r"[^a-z0-9 ]", "", name.lower()).split()
     if not target:
         return False, text
     size, joined = len(target), " ".join(target)
+    spots = []
     for i in range(len(words) - size + 1):
         heard = " ".join(words[i:i + size])
         close = heard == joined or (
             len(joined) > 4 and SequenceMatcher(None, heard, joined).ratio() >= NAME_SIMILARITY)
-        if close and not (i and words[i - 1] in NOT_ADDRESSING):
-            rest = words[:i] + words[i + size:]
-            if i == 1 and rest and rest[0] in {"hey", "okay", "ok"}:
-                rest = rest[1:]
-            return True, " ".join(rest)
-    return False, text
+        if not close:
+            continue
+        after = words[i + size:i + size + 2]
+        asking = len(after) == 2 and after[0] in {"can", "could", "will", "would"} \
+            and after[1] == "you"
+        # "the computer set my..." (a stray "the") or "could you ... on the computer"
+        asking = asking or (i and words[i - 1] == "the" and after[:1] and after[0] in ORDERS)
+        asking = asking or (i + size == len(words) and re.search(
+            r"\b(can|could|will|would) you\b", " ".join(words[:i])) is not None)
+        if asking or not (i and words[i - 1] in NOT_ADDRESSING):
+            spots.append(i)
+    if not spots:
+        return False, text
+
+    after = words[spots[-1] + size:]
+    if len([w for w in after if w not in {"please", "thanks", "thank", "you"}]) >= 2:
+        return True, " ".join(after)
+    used = {i + k for i in spots for k in range(size)}
+    rest = [w for i, w in enumerate(words) if i not in used]
+    if spots[0] == 1 and rest and rest[0] in {"hey", "okay", "ok"}:
+        rest = rest[1:]
+    return True, " ".join(rest)
+
+
+def strip_echo(text, spoken, name):
+    """Remove the tail of the desk's own reply from the front of what was heard."""
+    words = text.split()
+    said = re.sub(r"[^a-z0-9' ]", " ", spoken.lower()).split()
+    if not words or (words[0] in REQUEST_WORDS and f" {text} " not in f" {' '.join(said)} "):
+        return text
+    first = name.lower().split()[0] if name.split() else ""
+    limit = words.index(first) if first in words else len(words)
+    if first in said[-6:]:
+        limit = len(words)
+    for k in range(min(limit, 8, len(words)), 1, -1):
+        heard = " ".join(words[:k])
+        if any(SequenceMatcher(None, heard, " ".join(said[-n:])).ratio() >= ECHO_SIMILARITY
+               for n in (k - 1, k, k + 1) if 0 < n <= len(said)):
+            return " ".join(words[k:])
+    return text
 
 
 class Listener:
@@ -80,9 +127,10 @@ class Listener:
     Listens on its own thread between start() and stop().
 
     Callbacks (all called from the listening thread, so they must be quick):
-        on_utterance(text, mode)   mode is "direct", "follow_up" or "overheard"
+        on_utterance(text, mode, heard)  mode is "direct", "follow_up" or "overheard";
+                                    heard is the sentence with nothing removed
         on_wake()                  the name was said on its own
-        on_emergency()             "emergency stop" was heard
+        on_emergency(heard)        "emergency stop" was heard
         on_interrupt()             the name was said while the desk was talking
     Functions it asks:
         get_name(), speaking_text() ("" when quiet), awaiting_answer()
@@ -105,6 +153,9 @@ class Listener:
         self._opened = 0.0
         self._deadline = 0.0          # 0 = no window open
         self._window_mode = "follow_up"
+        self._last_reply = ""
+        self._reply_ended = 0.0
+        self._began = 0.0             # when the current sentence started
 
     # ---- control (safe to call from any thread) ----
 
@@ -151,6 +202,15 @@ class Listener:
         """A finished sentence heard while the desk is quiet."""
         if DEBUG_PRINT:
             print(f'Heard: "{text}"')
+        began, self._began = self._began or time.monotonic(), 0.0
+        if self._reply_ended and began - self._reply_ended < ECHO_SECONDS:
+            kept = strip_echo(text, self._last_reply, self.get_name())
+            if kept != text:
+                if DEBUG_PRINT:
+                    print(f'  (own voice removed, left: "{kept}")')
+                text = kept
+                if not text:
+                    return
         named, rest = find_name(text, self.get_name())
         if named and len(rest.split()) == 0:
             self.open_window(WINDOW_SECONDS, "direct")
@@ -166,7 +226,7 @@ class Listener:
                 and not self.awaiting_answer()):
             return
         self._deadline = 0.0
-        self.on_utterance(rest if named else text, mode)
+        self.on_utterance(rest if named else text, mode, text)
 
     def _while_speaking(self, text, spoken):
         """The desk is talking: only react to its name (to cut it off)."""
@@ -181,7 +241,7 @@ class Listener:
         # don't let the desk's own voice trigger it
         if is_emergency(text) and "emergency" not in spoken.lower():
             self._deadline, self._window_wanted = 0.0, None
-            self.on_emergency()
+            self.on_emergency(text)
             return True
         return False
 
@@ -241,20 +301,32 @@ class Listener:
                 except queue.Empty:
                     continue
                 spoken = self.speaking_text()
+                if spoken:
+                    self._last_reply, self._began = spoken, 0.0
                 if was_speaking and not spoken:
+                    self._reply_ended = time.monotonic()
                     was_speaking = False
                     restart()                     # keep our own voice out of sentences
                     continue
                 # (not on the way in: that could cut "emergency stop" in half)
                 was_speaking = bool(spoken)
 
-                for data in (gate.process(raw) if gate else [raw]):
+                chunks = gate.process(raw) if gate else [raw]
+                ended = bool(gate) and gate.ended
+                for i, data in enumerate(chunks):
                     done = recognizer.AcceptWaveform(data)
-                    result = json.loads(recognizer.Result() if done else recognizer.PartialResult())
+                    if ended and i == len(chunks) - 1 and not done:
+                        # Don't wait for Vosk to decide: it may not until you speak again
+                        result, done = json.loads(recognizer.FinalResult()), True
+                    else:
+                        result = json.loads(recognizer.Result() if done
+                                            else recognizer.PartialResult())
                     text = result.get("text" if done else "partial", "")
                     text = " ".join(w for w in text.split() if w != "[unk]")
                     if not text or stop.is_set():
                         continue
+                    if not spoken and not self._began:
+                        self._began = time.monotonic()
                     if self._emergency(text, spoken):
                         restart()
                         break
@@ -277,9 +349,9 @@ if __name__ == "__main__":
         sys.exit()
 
     listener = Listener(
-        on_utterance=lambda text, mode: print(f"  [{mode}] {text}"),
+        on_utterance=lambda text, mode, heard: print(f"  [{mode}] {text}"),
         on_wake=lambda: print("  [wake]"),
-        on_emergency=lambda: print("  [EMERGENCY STOP]"),
+        on_emergency=lambda heard: print("  [EMERGENCY STOP]"),
         on_interrupt=lambda: None,
         get_name=lambda: os.environ.get("ASSISTANT_NAME", "Computer"),
         speaking_text=lambda: "",

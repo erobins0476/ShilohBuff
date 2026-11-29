@@ -48,6 +48,9 @@ FORCED_MODEL = os.environ.get("PIPER_MODEL")
 # ------------------------------------------------------------
 
 SYSTEM = platform.system()  # "Windows", "Darwin" (macOS) or "Linux"
+# Audio comes out a little after we ask for it. Count as "speaking" this much longer
+# so the mic doesn't pick up the end of our own sentence.
+ECHO_MARGIN = float(os.environ.get("ECHO_MARGIN", 0.8))   # seconds
 
 _voice = None          # the loaded Piper voice
 _voice_name = None     # which voice is loaded
@@ -223,8 +226,8 @@ def is_speaking():
     with _lock:
         if _speaking:
             return True
-        if _player is not None:
-            return _player.poll() is None
+        if _player is not None and _player.poll() is None:
+            return True
         return time.monotonic() < _play_until
 
 
@@ -262,7 +265,7 @@ def speak_async(text):
                     print("No audio player found (install alsa-utils for 'aplay').")
                     return 0.0
                 _player = subprocess.Popen(cmd)
-            _play_until = time.monotonic() + seconds + 0.2   # small safety margin
+            _play_until = time.monotonic() + seconds + ECHO_MARGIN
         return seconds
     finally:
         with _lock:

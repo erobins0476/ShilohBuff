@@ -152,6 +152,10 @@ Rectangle {
                         var safe = esc(message)
                         var pattern = "\\d+(?:\\.\\d+)?\""
 
+                        if (key === "Stop" || key === "Emergency Stop")
+                            return safe.replace(/\bstop\b/gi,
+                                "<span style='color:" + Constants.dangerColor + ";'>$&</span>")
+
                         var highlightKey = key !== "Online" && key !== "Offline"
                                         && key !== "None" && key !== ""
                         if (highlightKey)

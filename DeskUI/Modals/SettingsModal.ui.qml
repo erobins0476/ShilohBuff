@@ -11,24 +11,31 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
     width: 640
-    height: 440
+    height: 320
     padding: 20
 
-    signal saved(string assistantName, string assistantModel, string deskName, int volume)
+    signal saved(string assistantName, string assistantModel, string deskName, int volume, real speed)
 
     function save() {
         var newAssistantName = targetAssistantName.text.trim()
         var newDeskName = targetDeskName.text.trim()
-        root.saved(newAssistantName, assistantModelCombo.selected, newDeskName, volumeSlider.value)
+        root.saved(newAssistantName, assistantModelCombo.selected, newDeskName, volumeSlider.value, speedSlider.value)
         root.close()
     }
 
     onAboutToShow: {
         var settings = controller.settings
-        targetAssistantName.text = settings["Assistant Name"]
-        root.selectedVoice = settings["Assistant Model"]
+        targetAssistantName.text = settings["Assistant Name"]        
+        var labels = {
+            "en_US-bryce-medium": "American Man",
+            "en_US-kristin-medium": "American Woman",
+            "en_GB-alan-medium": "British Man",
+            "en_GB-cori-medium": "British Woman"
+        }
+        root.selectedVoice = labels[settings["Assistant Model"]] || settings["Assistant Model"]
         targetDeskName.text = settings["Desk Name"]
         volumeSlider.value = settings["Volume"]
+        speedSlider.value = settings["Assistant Speed"]
     }
 
     Overlay.modal: Rectangle { color: "#99000000" }
@@ -128,7 +135,6 @@ Popup {
     }
 
     contentItem: ColumnLayout {
-        spacing: 20
 
         RowLayout {
             Layout.fillWidth: true
@@ -142,8 +148,8 @@ Popup {
             }
 
             Rectangle {
-                width: 32
-                height: 32
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
                 radius: 16
                 color: closeMouse.containsMouse ? Constants.cardBorderColor : "transparent"
 
@@ -159,7 +165,7 @@ Popup {
                     id: closeMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.close()
+                    onClicked: root.save()
                 }
             }
         }
@@ -170,21 +176,23 @@ Popup {
             Layout.fillWidth: true
             spacing: 12
 
-            
-            Text {
-                text: "Set Assistant Name"
-                font.pixelSize: 14
-                font.bold: true
-                color: Constants.textPrimaryColor
-            }
-
-            Row {
+            RowLayout {
                 Layout.fillWidth: true
+                    
+                Text {
+                    text: "Set Assistant Name"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: Constants.textPrimaryColor
+                    Layout.preferredWidth: 250
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
                 TextField {
                     id: targetAssistantName
-                    width: parent.width
-                    height: Constants.buttonHeight - 8
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Constants.buttonHeight - 8
+                    Layout.alignment: Qt.AlignVCenter
                     placeholderText: "Enter new assistant name"
                     color: Constants.textPrimaryColor
                     placeholderTextColor: Constants.textMutedColor
@@ -202,41 +210,52 @@ Popup {
                 }
             }
 
-            Text {
-                text: "Choose Assistant Voice Model"
-                font.pixelSize: 14
-                font.bold: true
-                color: Constants.textPrimaryColor
-            }
-            
-            StyledCombo {
-                id: assistantModelCombo
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                model: root.voiceOptions
-                selected: root.selectedVoice
-                onActivated: function(i) { root.selectedVoice = currentText }
+
+                Text {
+                    text: "Choose Assistant Voice Model"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: Constants.textPrimaryColor
+                    Layout.preferredWidth: 250
+                    Layout.alignment: Qt.AlignVCenter
+                }
+                
+                StyledCombo {
+                    id: assistantModelCombo
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    model: root.voiceOptions
+                    selected: root.selectedVoice
+                    onActivated: function(i) { root.selectedVoice = currentText }
+                }
             }
 
-            Text {
-                text: "Set Desk Name"
-                font.pixelSize: 14
-                font.bold: true
-                color: Constants.textPrimaryColor
-            }
 
-            Row {
-                Layout.fillWidth: true
+
+            RowLayout {
+                Layout.fillWidth: true            
+                
+                Text {
+                    text: "Set Desk Name"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: Constants.textPrimaryColor
+                    Layout.preferredWidth: 250
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
                 TextField {
                     id: targetDeskName
-                    width: parent.width
-                    height: Constants.buttonHeight - 8
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Constants.buttonHeight - 8
+                    Layout.alignment: Qt.AlignVCenter
                     placeholderText: "Enter new desk name"
                     color: Constants.textPrimaryColor
                     placeholderTextColor: Constants.textMutedColor
                     horizontalAlignment: Text.AlignLeft
-                    verticalAlignment: Text.AlignVCenter
                     font.pixelSize: 14
                     onAccepted: root.save()
 
@@ -257,9 +276,10 @@ Popup {
                     font.pixelSize: 14
                     font.bold: true
                     color: Constants.textPrimaryColor
-                    Layout.rightMargin: 16
+                    Layout.preferredWidth: 250
                     Layout.alignment: Qt.AlignVCenter
                 }
+
 
                 Item {
                     id: volumeSlider
@@ -332,6 +352,7 @@ Popup {
                     text: volumeSlider.value + "%"
                     font.pixelSize: 14
                     color: Constants.textPrimaryColor
+                    Layout.preferredWidth: 40
                     Layout.alignment: Qt.AlignVCenter
                 }
 
@@ -362,47 +383,117 @@ Popup {
                     }
                 }
             }
-            
-            Item { Layout.fillHeight: true }
-            
+
             RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Constants.buttonHeight - 8
-                Layout.bottomMargin: 8
 
+                Text {
+                    text: "Assistant Speaking Speed"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: Constants.textPrimaryColor
+                    Layout.preferredWidth: 250
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    id: speedSlider
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    Layout.rightMargin: 8
 
-                Rectangle {
-                    id: settingsButton
-                    Layout.preferredWidth: parent.width * 0.25
-                    Layout.preferredHeight: Constants.buttonHeight - 8
-                    radius: Constants.buttonRadius
-                    border.color: Constants.cardBorderColor
-                    border.width: 1
-                    color: settingsButtonMouseArea.containsMouse
-                        ? Constants.cardBorderColor
-                        : Constants.cardBackgroundColor
+                    property real from: 0.5
+                    property real to: 2.0
+                    property real value: 1.0
 
-                    Column {
+                    Rectangle {
+                        id: speedTrack
+                        anchors.left: parent.left
+                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.leftMargin: 12
-                        spacing: 2
+                        height: 6
+                        radius: 3
+                        color: Constants.cardBorderColor
 
-                        Text {
-                            text: "Save Settings"
-                            color: Constants.textPrimaryColor
-                            font.pixelSize: 14
-                            font.bold: true
+                        Rectangle {
+                            width: speedHandle.x + speedHandle.width / 2
+                            height: parent.height
+                            radius: parent.radius
+                            color: Constants.primaryColor
+                        }
+                    }
+
+                    Rectangle {
+                        id: speedHandle
+                        width: 20
+                        height: 20
+                        radius: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Constants.textPrimaryColor
+                        border.color: Constants.primaryColor
+                        border.width: 2
+                        scale: speedDragArea.pressed ? 1.15 : 1.0
+
+                        x: (speedSlider.value - speedSlider.from)
+                        / (speedSlider.to - speedSlider.from)
+                        * (speedTrack.width - width)
+
+                        Behavior on scale { NumberAnimation { duration: 100 } }
+                        Behavior on x {
+                            enabled: !speedDragArea.pressed          // no lag while dragging
+                            NumberAnimation { duration: 100 }
                         }
                     }
 
                     MouseArea {
-                        id: settingsButtonMouseArea
+                        id: speedDragArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.save()
+                        cursorShape: Qt.PointingHandCursor
+
+                        function update(mx) {
+                            var usable = speedTrack.width - speedHandle.width
+                            var ratio = Math.max(0, Math.min(1, (mx - speedHandle.width / 2) / usable))
+                            speedSlider.value = Math.round(
+                                (speedSlider.from + ratio * (speedSlider.to - speedSlider.from)) * 10) / 10
+                        }
+
+                        onPressed: function(mouse) { update(mouse.x) }
+                        onPositionChanged: function(mouse) { if (pressed) update(mouse.x) }
+                    }
+                }
+
+                Text {
+                    text: speedSlider.value.toFixed(1) + "x"
+                    font.pixelSize: 14
+                    color: Constants.textPrimaryColor
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: 40
+                }
+
+                Item {
+                    id: speedIcon
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.rightMargin: 8
+
+                    Shape {
+                        width: 24
+                        height: 24
+                        scale: speedIcon.width / 24
+                        transformOrigin: Item.TopLeft
+                        layer.enabled: true
+                        layer.samples: 4
+
+                        ShapePath {
+                            fillColor: Constants.textPrimaryColor
+                            strokeColor: "transparent"
+                            fillRule: ShapePath.OddEvenFill
+                            PathSvg {
+                                path: "M12 16a3 3 0 0 1-3-3c0-1.12.61-2.1 1.5-2.61l9.71-5.62-5.53 9.58c-.5.98-1.51 1.65-2.68 1.65m0-13c1.81 0 3.5.5 4.97 1.32l-2.1 1.21C14 5.19 13 5 12 5a8 8 0 0 0-8 8c0 2.21.89 4.21 2.34 5.65h.01c.39.39.39 1.02 0 1.41s-1.03.39-1.42.01A9.97 9.97 0 0 1 2 13 10 10 0 0 1 12 3m10 10c0 2.76-1.12 5.26-2.93 7.07-.39.38-1.02.38-1.41-.01a.996.996 0 0 1 0-1.41A7.95 7.95 0 0 0 20 13c0-1-.19-2-.54-2.9L20.67 8C21.5 9.5 22 11.18 22 13"
+                            }
+                        }
                     }
                 }
             }

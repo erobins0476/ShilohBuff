@@ -1,7 +1,7 @@
 {
   "Assistant Name": "Computer",
-  "Assistant Model": "en_US-lessac-medium",
-  "Desk Name": "Gideon's Desk",
-  "Volume": 66,
+  "Assistant Model": "en_US-bryce-medium",
+  "Desk Name": "Emma's Desk",
+  "Volume": 100,
   "Assistant Speed": 1.0
 }

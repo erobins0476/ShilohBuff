@@ -4,7 +4,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from GestureTracking import gesture_recognition
-from VoiceAssistant import voice_assistant
+from VoiceAssistant.voice_assistant import VoiceAssistant
 from controller import DeskController
 
 class Service:
@@ -36,7 +36,7 @@ class GestureRecognitionService(Service):
 class AssistantService(Service):
     def __init__(self, controller):
         super().__init__()
-        self.voice = voice_assistant(get_state=controller.getStates)
+        self.voice = VoiceAssistant(get_state=controller.getStates)
         self.voice.commandRecognized.connect(controller.handleCommand)
 
     def start(self):

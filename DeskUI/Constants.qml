@@ -25,6 +25,7 @@ QtObject {
 
     // ---- Accent & interactive ----
     readonly property color primaryColor: "#00a8ff"          // Headers, active borders, links
+    readonly property color contrastColor: '#ffb400'          // Headers, active borders, links
     readonly property color presetButtonColor: "#1e2a3a"     // Preset buttons (default state)
     // NOTE: the reference sheet lists this as "#00A8FF22" — that's
     // RRGGBB + alpha-as-suffix (a common web/Figma format). QML wants

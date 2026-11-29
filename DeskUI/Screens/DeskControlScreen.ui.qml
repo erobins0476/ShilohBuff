@@ -376,6 +376,16 @@ Rectangle {
                     onClicked: controller.setEmergencyStop()
                 }
             }
+
+            Text {
+                text: root.timeText
+                font.pixelSize: 15
+                font.family: Constants.font.family
+                color: Constants.textPrimaryColor
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: 28
+            }
         }
     }
 }

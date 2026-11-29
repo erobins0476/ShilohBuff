@@ -92,8 +92,8 @@ DeskControlScreen {
 
     Connections {
         target: form.settingsModal
-        function onSaved(newAssistantName, newAssistantModel, newDeskName, newVolume) {
-            controller.setSettings(newAssistantName, newAssistantModel, newDeskName, newVolume)
+        function onSaved(newAssistantName, newAssistantModel, newDeskName, newVolume, newSpeed) {
+            controller.setSettings(newAssistantName, newAssistantModel, newDeskName, newVolume, newSpeed)
         }
     }
 
