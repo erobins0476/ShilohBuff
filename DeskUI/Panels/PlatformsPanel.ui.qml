@@ -15,9 +15,9 @@ Rectangle {
     property int monitorValue: 0
     property int workbenchValue: 0
     property int shelfValue: 0
-    property string monitorStateText: "Raised 0\""
-    property string workbenchStateText: "Raised 0\""
-    property string shelfStateText: "Raised 0\""
+    property string monitorStateText: "Raised 0%"
+    property string workbenchStateText: "Raised 0%"
+    property string shelfStateText: "Raised 0%"
 
     signal monitorHeight(string height)
     signal workbenchHeight(string height)
@@ -51,7 +51,7 @@ Rectangle {
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: "\""
+                text: "%"
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
@@ -68,7 +68,7 @@ Rectangle {
             color: Constants.cardBorderColor
 
             Rectangle {
-                width: parent.width * (controller.monitorHeight / 12)
+                width: parent.width * (controller.monitorHeight / 100)
                 height: parent.height
                 radius: 5
                 color: Constants.primaryColor
@@ -82,8 +82,8 @@ Rectangle {
             height: 80
 
             minHeight: 0
-            maxHeight: 12
-            step: 1
+            maxHeight: 100
+            step: 5
 
             onCommitted: function(finalValue) {
                 if (controller.monitorHeight !== finalValue)
@@ -111,7 +111,7 @@ Rectangle {
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: "\""
+                text: "%"
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
@@ -127,7 +127,7 @@ Rectangle {
             color: Constants.cardBorderColor
 
             Rectangle {
-                width: parent.width * (controller.shelfHeight / 12)
+                width: parent.width * (controller.shelfHeight / 100)
                 height: parent.height
                 radius: 5
                 color: Constants.primaryColor
@@ -141,8 +141,8 @@ Rectangle {
             height: 80
 
             minHeight: 0
-            maxHeight: 12
-            step: 1
+            maxHeight: 100
+            step: 5
 
             onCommitted: function(finalValue) {
                 if (controller.shelfHeight !== finalValue)
@@ -171,7 +171,7 @@ Rectangle {
                 color: Constants.textPrimaryColor
             }
             Text {
-                text: "\""
+                text: "%"
                 font.pixelSize: 16
                 color: Constants.textPrimaryColor
             }
@@ -188,7 +188,7 @@ Rectangle {
             anchors.right: parent.right
 
             Rectangle {
-                width: parent.width * (controller.workbenchHeight / 12)
+                width: parent.width * (controller.workbenchHeight / 100)
                 height: parent.height
                 radius: 5
                 color: Constants.primaryColor
@@ -202,7 +202,7 @@ Rectangle {
             height: 80
 
             minHeight: 0
-            maxHeight: 12
+            maxHeight: 100
 
             onCommitted: function(finalValue) {
                 if (controller.workbenchHeight !== finalValue)

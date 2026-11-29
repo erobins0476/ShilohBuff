@@ -10,8 +10,8 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape
     anchors.centerIn: Overlay.overlay
-    width: 640
-    height: 440
+    width: 600
+    height: 400
     padding: 20
 
     readonly property int contentInset: 12
@@ -19,6 +19,7 @@ Popup {
     Overlay.modal: Rectangle { color: "#99000000" }
     
     property alias historyModel: historyListModel
+    property var presets: controller.getPresets
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 150 } }
     exit:  Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 150 } }
@@ -30,14 +31,37 @@ Popup {
         border.width: 2
     }
 
+    function esc(s) {
+        return s.replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+    }
+
+    function rx(s) {
+        return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    }
+
+    function isPreset(name) {
+        if (!presets)
+            return false
+        var plain = presets.count === undefined     // a list, not a ListModel
+        var total = plain ? presets.length : presets.count
+        for (var i = 0; i < total; i++)
+            if ((plain ? presets[i] : presets.get(i)).name === name)
+                return true
+        return false
+    }
+
     // Components
     component AssignRow: Item {
         id: row
         property string label: ""
         property int rowIndex: -1
         property string timestampLabel: ""
+        property string richLabel: ""
+        property string keyWord: ""
 
-        height: 46
+        height: Math.max(46, messageText.implicitHeight + 28)
 
         Rectangle {
             anchors.left: parent.left
@@ -64,25 +88,31 @@ Popup {
                     Layout.fillHeight: true
 
                     Text {
+                        id: messageText
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.label
-                        elide: Text.ElideRight
+                        anchors.top: parent.top
+                        anchors.topMargin: 14
+                        text: row.richLabel
+                        textFormat: Text.RichText
+                        wrapMode: Text.Wrap
                         font.pixelSize: 14
-                        color: Constants.textPrimaryColor
+
+                        color: row.keyWord === "Online" ? Constants.onlineColor
+                            : row.keyWord === "Offline" ? Constants.dangerColor
+                            : Constants.textPrimaryColor
                     }
                 }
 
                 Item {
                     Layout.preferredWidth: 90
-                    Layout.preferredHeight: 28
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.fillHeight: true
 
                     Text {
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 14
                         text: row.timestampLabel
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
@@ -155,11 +185,33 @@ Popup {
                     required property int index
                     required property string message
                     required property var timestamp
+                    required property string key
 
                     width: historyList.width
                     label: message
                     rowIndex: index
                     timestampLabel: timestamp
+                    keyWord: key
+                    richLabel: {
+                        var safe = root.esc(message).replace(/("[^"]*")|(\d)"/g, function(m, quoted, digit) { return quoted || digit + "%" })
+
+                        // Emergency stop: only the word "Stop" turns red
+                        if (key === "Stop" || key === "Emergency Stop")
+                            return safe.replace(/\bstop\b/gi,
+                                "<span style='color:" + Constants.dangerColor + ";'>$&</span>")
+
+                        // Platforms and preset names are blue, other keys orange
+                        var highlightBlue = key === "Monitor" || key === "Shelf"
+                                         || key === "Workbench" || root.isPreset(key)
+                        var color = highlightBlue ? Constants.primaryColor : Constants.cautionColor
+
+                        var pattern = "\\d+(?:\\.\\d+)?%"
+                        if (key !== "" && key !== "None" && key !== "Online" && key !== "Offline")
+                            pattern = root.rx(root.esc(key)) + "|" + pattern
+
+                        return safe.replace(new RegExp(pattern, "g"),
+                            "<span style='color:" + color + ";'>$&</span>")
+                    }
                 }
             }
         }

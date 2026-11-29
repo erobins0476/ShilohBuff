@@ -350,7 +350,7 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.verticalCenter: parent.verticalCenter
                 width: 124
-                height: Constants.buttonHeight / 2
+                height: Constants.buttonHeight - 16
                 radius: Constants.buttonRadius
                 border.color: Constants.dangerColor
                 border.width: 1
@@ -375,6 +375,16 @@ Rectangle {
                     hoverEnabled: true
                     onClicked: controller.setEmergencyStop()
                 }
+            }
+
+            Text {
+                text: root.timeText
+                font.pixelSize: 15
+                font.family: Constants.font.family
+                color: Constants.textPrimaryColor
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                anchors.rightMargin: 28
             }
         }
     }

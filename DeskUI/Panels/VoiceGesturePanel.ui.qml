@@ -149,8 +149,12 @@ Rectangle {
                     }
 
                     text: {
-                        var safe = esc(message)
-                        var pattern = "\\d+(?:\\.\\d+)?\""
+                        var safe = esc(message).replace(/("[^"]*")|(\d)"/g, function(m, quoted, digit) { return quoted || digit + "%" })
+                        var pattern = "\\d+(?:\\.\\d+)?%"
+
+                        if (key === "Stop" || key === "Emergency Stop")
+                            return safe.replace(/\bstop\b/gi,
+                                "<span style='color:" + Constants.dangerColor + ";'>$&</span>")
 
                         var highlightKey = key !== "Online" && key !== "Offline"
                                         && key !== "None" && key !== ""

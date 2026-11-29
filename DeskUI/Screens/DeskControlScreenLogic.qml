@@ -44,31 +44,31 @@ DeskControlScreen {
         target: form.platformsPanel
 
         function onMonitorHeight(height) {
-            var inches = parseFloat(height)
-            if (isNaN(inches)) return
+            var percent = parseFloat(height)
+            if (isNaN(percent)) return
 
-            form.platformsPanel.monitorValue = Math.max(0, Math.min(12, inches))
-            form.platformsPanel.monitorStateText = "Raised " + inches + "\""
+            form.platformsPanel.monitorValue = Math.max(0, Math.min(100, percent))
+            form.platformsPanel.monitorStateText = "Raised " + percent + "%"
             
             controller.setMonitorHeight(height, false)
         }
 
         function onWorkbenchHeight(height) {
-            var inches = parseFloat(height)
-            if (isNaN(inches)) return
+            var percent = parseFloat(height)
+            if (isNaN(percent)) return
 
-            form.platformsPanel.workbenchValue = Math.max(0, Math.min(12, inches))
-            form.platformsPanel.workbenchStateText = "Raised  " + inches + "\""
+            form.platformsPanel.workbenchValue = Math.max(0, Math.min(100, percent))
+            form.platformsPanel.workbenchStateText = "Raised  " + percent + "%"
             
             controller.setWorkbenchHeight(height, false)
         }
         
         function onShelfHeight(height) {
-            var inches = parseFloat(height)
-            if (isNaN(inches)) return
+            var percent = parseFloat(height)
+            if (isNaN(percent)) return
 
-            form.platformsPanel.shelfValue = Math.max(0, Math.min(12, inches))
-            form.platformsPanel.shelfStateText = "Raised  " + inches + "\""
+            form.platformsPanel.shelfValue = Math.max(0, Math.min(100, percent))
+            form.platformsPanel.shelfStateText = "Raised  " + percent + "%"
             
             controller.setShelfHeight(height, false)
         }
@@ -92,8 +92,8 @@ DeskControlScreen {
 
     Connections {
         target: form.settingsModal
-        function onSaved(newAssistantName, newAssistantModel, newDeskName, newVolume) {
-            controller.setSettings(newAssistantName, newAssistantModel, newDeskName, newVolume)
+        function onSaved(newAssistantName, newAssistantModel, newDeskName, newVolume, newSpeed) {
+            controller.setSettings(newAssistantName, newAssistantModel, newDeskName, newVolume, newSpeed)
         }
     }
 

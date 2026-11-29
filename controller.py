@@ -31,6 +31,9 @@ class DeskController(QObject):
     micOnline = Signal(bool)
     assistantOnline = Signal(bool)
 
+    # Assistant Announcements
+    announceRequested = Signal(object)
+
     # Height Signals
     monitorHeightChanged = Signal()
     workbenchHeightChanged = Signal()
@@ -88,6 +91,10 @@ class DeskController(QObject):
         with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets.json"), "w") as f:
             json.dump(self._presets, f, indent=2)
         self.presetsUpdated.emit()
+
+    @Property("QVariantList", notify=presetsUpdated)
+    def getPresets(self):
+        return self._presets
 
     @Slot(str, int, int, int)
     def setPresetValues(self, name: str, monitor: int, shelf: int, workbench: int):
@@ -157,6 +164,65 @@ class DeskController(QObject):
         return [{**d, **{k: saved[d["name"]][k] for k in ("hand", "gesture")
                      if d["name"] in saved and k in saved[d["name"]]}}
             for d in defaultGeneralCommands]
+
+    def getStates(self):
+        return {
+            "heights": {
+                "Monitor": self._monitorHeight,
+                "Shelf": self._shelfHeight,
+                "Workbench": self._workbenchHeight,
+            },
+            "max_height": 100,
+            "camera_on": self._cameraOnline,
+            "mic_on": self._micOnline,
+            "assistant_on": self._assistantOnline,
+        }
+
+    def handleCommand(self, command):
+        self.updateHistory(f"Vocal Command Recognized: \"{command["text"]}\"", datetime.now().strftime("%I:%M:%S %p"), command["text"])
+        match command["command"]:
+            case "Preset":
+                for p in self._presets:
+                    if command["value"] == p["name"]:
+                        self.setPresetSelected(p["name"])
+            case "Create New Preset":
+                self.addPreset(command["preset"])
+                heights = command["value"]
+                self.setPresetValues(command["preset"], heights["monitorValue"], heights["shelfValue"], heights["workbenchValue"])
+            case "Create New Preset From Current": 
+                self.createPresetFromCurrent(command["preset"])
+            case "Edit Preset Name": 
+                self.renamePreset(command["preset"], command["value"])
+            case "Edit Preset Values":
+                heights = command["value"]
+                self.setPresetValues(command["preset"], heights["monitorValue"], heights["shelfValue"], heights["workbenchValue"])
+            case "Delete Preset":
+                self.deletePreset(command["value"])
+            case "Monitor Platform Set":
+                self.setMonitorHeight(command["value"], False)
+            case "Shelf Platform Set":
+                self.setShelfHeight(command["value"], False)
+            case "Workbench Platform Set":
+                self.setWorkbenchHeight(command["value"], False)
+            case "Camera Toggle":
+                self.setCameraStatus(command["value"])
+            case "Microphone Toggle":
+                self.setMicStatus(command["value"])
+            case "Assistant Toggle":
+                self.setAssistantStatus(command["value"])
+            case "Assistant Name": 
+                self.setSettings(command["value"], self._settings["Assistant Model"], self._settings["Desk Name"], self._settings["Volume"], self._settings["Assistant Speed"])
+            case "Assistant Model": 
+                self.setSettings(self._settings["Assistant Name"], command["value"], self._settings["Desk Name"], self._settings["Volume"], self._settings["Assistant Speed"])
+            case "Desk Name": 
+                self.setSettings(self._settings["Assistant Name"], self._settings["Assistant Model"], command["value"], self._settings["Volume"], self._settings["Assistant Speed"])
+            case "Volume": 
+                self.setSettings(self._settings["Assistant Name"], self._settings["Assistant Model"], self._settings["Desk Name"], command["value"], self._settings["Assistant Speed"])
+            case "Assistant Speed": 
+                self.setSettings(self._settings["Assistant Name"], self._settings["Assistant Model"], self._settings["Desk Name"], self._settings["Volume"], command["value"])
+            case "Emergency Stop":
+                self.setEmergencyStop()
+
 
     def handleGesture(self, detection: dict):
         for hand, details in detection.items():
@@ -239,7 +305,7 @@ class DeskController(QObject):
                                     # Add motor movement
                                 break
                         
-    def handleVocal(self):
+    def handleVocal(self, command, value):
         return
      
     @Property(bool, notify=cameraOnline)
@@ -387,13 +453,22 @@ class DeskController(QObject):
     def settings(self):
         return self._settings
 
-    @Slot(str, str, str, int)
-    def setSettings(self, newAssistantName, newAssistantModel, newDeskName, newVolume):
+    @Slot(str, str, str, int, float)
+    def setSettings(self, newAssistantName, newAssistantModel, newDeskName, newVolume, newSpeed):
+        voices = {
+            "American Man": "en_US-bryce-medium",
+            "American Woman": "en_US-kristin-medium",
+            "British Man": "en_GB-alan-medium",
+            "British Woman": "en_GB-cori-medium",
+        }
+        newPiperModel = voices.get(newAssistantModel, newAssistantModel)
+
         self._settings = {
             "Assistant Name": newAssistantName,
-            "Assistant Model": newAssistantModel,
+            "Assistant Model": newPiperModel,
             "Desk Name": newDeskName,
             "Volume": newVolume,
+            "Assistant Speed": newSpeed
         }
         self._saveSettings()
         self.settingsUpdated.emit()
