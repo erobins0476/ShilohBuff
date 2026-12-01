@@ -1,4 +1,4 @@
-import os, json, time
+import os, json, time, threading, functools
 from datetime import datetime
 from PySide6.QtCore import QObject, Signal, Slot, Property
 from motor import Pico
@@ -38,6 +38,25 @@ monitorMax = 18.59
 shelfMax = 18.59
 workbenchMax = 18.59
 
+def _background(fn):
+    @functools.wraps(fn)
+    def wrapper(self, *args):
+        if getattr(self._local, "worker", False):
+            return fn(self, *args)      # already inside the move thread: just run
+        if self._busy:
+            return                      # motors moving: ignore it
+        self._busy = True
+        self._abort = False
+        def run():
+            self._local.worker = True
+            try:
+                fn(self, *args)
+            finally:
+                self._local.worker = False
+                self._busy = False
+        threading.Thread(target=run, daemon=True).start()
+    return wrapper
+
 class DeskController(QObject):
     # Accessory Activity
     cameraOnline = Signal(bool)
@@ -73,7 +92,9 @@ class DeskController(QObject):
         self._assistantOnline = False
         self._settings = self._loadSettings()
         self._platformSelect = ""
-        self._busy = False        
+        self._busy = False            
+        self._abort = False
+        self._local = threading.local()   
         self._selectTime = 0.0
         self._states = self._loadStates()
 
@@ -216,58 +237,49 @@ class DeskController(QObject):
             self.updateHistory("Gesture Control Released", datetime.now().strftime("%I:%M:%S %p"), "")
 
     def moveMonitor(self, height):
-        if (self._busy):
-            return
-        self._busy = True
-        distance = abs(self._states["Monitor Height"] - height)
-        if (self._states["Monitor Height"] > height):
+        current = self._states["Monitor Height"] * monitorMax / 100
+        distance = abs(current - height)
+        if (current > height):
             direction = "down"
-        elif (self._states["Monitor Height"] < height):
+        elif (current < height):
             direction = "up"
         else:
-            self._busy = False
             self._platformSelect = ""
             return
+        if self._abort: return
         self._motors.move(1, direction, distance, 420)
-        self._busy = False
         self._platformSelect = ""
 
     def moveShelf(self, height):
-        if (self._busy):
-            return
-        self._busy = True
-        distance = abs(self._states["Shelf Height"] - height)
-        if (self._states["Shelf Height"] > height):
+        current = self._states["Shelf Height"] * shelfMax / 100
+        distance = abs(current - height)
+        if (current > height):
             direction = "down"
-        elif (self._states["Shelf Height"] < height):
+        elif (current < height):
             direction = "up"
         else:
-            self._busy = False
             self._platformSelect = ""
             return
+        if self._abort: return
         self._motors.move(2, direction, distance, 300)
-        self._busy = False
         self._platformSelect = ""
 
     def moveWorkbench(self, height):
-        if (self._busy):
-            return
-        self._busy = True
-        distance = abs(self._states["Workbench Height"] - height)
-        if (self._states["Workbench Height"] > height):
+        current = self._states["Workbench Height"] * monitorMax / 100
+        distance = abs(current - height)
+        if (current > height):
             direction = "down"
-        elif (self._states["Workbench Height"] < height):
+        elif (current < height):
             direction = "up"
         else:
-            self._busy = False
             self._platformSelect = ""
             return
+        if self._abort: return
         self._motors.move(3, direction, distance, 300)
-        self._busy = False
         self._platformSelect = ""
 
-    def handleCommand(self, command):
-        if self._busy:
+    def handleCommand(self, command):        
+        if self._busy and command["command"] != "Emergency Stop":
             return
         self.updateHistory(f"Vocal Command Recognized: \"{command['text']}\"", datetime.now().strftime("%I:%M:%S %p"), command['text'])
         match command["command"]:
@@ -313,9 +325,7 @@ class DeskController(QObject):
             case "Emergency Stop":
                 self.setEmergencyStop()
 
-    def handleGesture(self, detection: dict):  
-        if self._busy:
-            return      
+    def handleGesture(self, detection: dict):       
         if time.monotonic() - self._selectTime > 5:
             self._platformSelect = ""
         selects = [(c["hand"], c["gesture"]) for c in self._generalCommands if c["name"].endswith("Platform Select")]
@@ -324,6 +334,8 @@ class DeskController(QObject):
             found = False
             gesture, direction, movement = details["gesture"], details["direction"], details["movement"]
             for command in self._generalCommands:
+                if self._busy and command["name"] != "Emergency Stop":
+                    continue
                 commandHand = command.get("hand")
                 if (commandHand == hand or (commandHand == "Either" and hand != "Both")) and command.get("gesture") == gesture:
                     if (command.get("direction") == direction or command.get("direction") == "None"):
@@ -401,6 +413,8 @@ class DeskController(QObject):
                                 found = True
                                 break
             if found:
+                continue            
+            if self._busy:
                 continue
             for preset in self._presets:
                 presetHand = preset.get("hand")
@@ -465,9 +479,8 @@ class DeskController(QObject):
         return self._presets
 
     @Slot(str)
+    @_background
     def setPresetSelected(self, name: str):
-        if self._busy:
-            return
         preset = next((p for p in self._presets if p["name"] == name), None)
         if preset is None:
             return
@@ -512,9 +525,8 @@ class DeskController(QObject):
         return self._states["Monitor Height"]
 
     @Slot(float, bool)
+    @_background
     def setMonitorHeight(self, height: float, preset: bool):
-        if self._busy:
-            return
         height = max(0, min(100, height))
         motorHeight = (monitorMax * height) / 100
         if not preset:
@@ -532,9 +544,8 @@ class DeskController(QObject):
         return self._states["Shelf Height"]
 
     @Slot(float, bool)
+    @_background
     def setShelfHeight(self, height: float, preset: bool):
-        if self._busy:
-            return
         height = max(0, min(100, height))
         motorHeight = (shelfMax * height) / 100
         if not preset:
@@ -552,9 +563,8 @@ class DeskController(QObject):
         return self._states["Workbench Height"]
 
     @Slot(float, bool)
+    @_background
     def setWorkbenchHeight(self, height: float, preset: bool):
-        if self._busy:
-            return
         height = max(0, min(100, height))
         motorHeight = (workbenchMax * height) / 100
         if not preset:
@@ -571,6 +581,7 @@ class DeskController(QObject):
     def setEmergencyStop(self):
         self.updateConsole("Emergency Stop Activated", "Stop")
         self.updateHistory("Emergency Stop Activated", datetime.now().strftime("%I:%M:%S %p"), "Stop")
+        self._abort = True
         self._motors.stop()
 
     # Settings
