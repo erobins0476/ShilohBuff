@@ -1,29 +1,36 @@
 [
   {
-    "name": "Emergency Stop",
-    "hand": "Either",
+    "name": "Take Control",
+    "hand": "Both",
     "gesture": "Fingertips Touching",
     "direction": "None",
-    "movement": "Backward"
+    "movement": "None"
   },
   {
-    "name": "Camera Toggle",
+    "name": "Emergency Stop",
     "hand": "Both",
     "gesture": "Timeout",
     "direction": "None",
     "movement": "None"
   },
   {
+    "name": "Camera Toggle",
+    "hand": "None",
+    "gesture": "None",
+    "direction": "None",
+    "movement": "None"
+  },
+  {
     "name": "Microphone Toggle",
     "hand": "Both",
-    "gesture": "Fingertips Touching",
+    "gesture": "Heart",
     "direction": "None",
     "movement": "None"
   },
   {
     "name": "Assistant Toggle",
-    "hand": "Left",
-    "gesture": "Guns Up",
+    "hand": "Both",
+    "gesture": "Heart",
     "direction": "None",
     "movement": "None"
   },
@@ -58,7 +65,7 @@
   {
     "name": "Shelf Platform Up",
     "hand": "Right",
-    "gesture": "One",
+    "gesture": "Palm Up",
     "direction": "None",
     "movement": "None"
   },
