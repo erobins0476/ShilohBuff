@@ -28,6 +28,12 @@ defaultSettings = {
     "Assistant Speed": 1.0,
 }
 
+defaultStates = {
+    "Monitor Height": 0,
+    "Shelf Height": 0,
+    "Workbench Height": 0
+}
+
 class DeskController(QObject):
     # Accessory Activity
     cameraOnline = Signal(bool)
@@ -61,13 +67,11 @@ class DeskController(QObject):
         self._cameraOnline = False
         self._micOnline = False
         self._assistantOnline = False
-        self._monitorHeight = 0.0
-        self._workbenchHeight = 0.0
-        self._shelfHeight = 0.0
         self._settings = self._loadSettings()
         self._platformSelect = ""
         self._busy = False        
         self._selectTime = 0.0
+        self._states = self._loadStates()
 
     def _loadSettings(self):
         settings = dict(defaultSettings)
@@ -83,6 +87,22 @@ class DeskController(QObject):
     def _saveSettings(self):
         with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json"), "w") as f:
             json.dump(self._settings, f, indent=2)
+        self.presetsUpdated.emit()
+
+    def _loadStates(self):
+        states = dict(defaultStates)
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "states.json")) as statesFile:
+                loaded = json.load(statesFile)
+            if isinstance(loaded, dict):
+                states.update(loaded)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+        return states
+    
+    def _saveStates(self):
+        with open (os.path.join(os.path.dirname(os.path.abspath(__file__)), "states.json"), "w") as f:
+            json.dump(self._states, f, indent=2)
         self.presetsUpdated.emit()
 
     def _loadPresets(self):
@@ -149,9 +169,9 @@ class DeskController(QObject):
             return False
         self._presets.insert(0, {
             "name": name,
-            "monitorValue": round(self._monitorHeight),
-            "shelfValue": round(self._shelfHeight),
-            "workbenchValue": round(self._workbenchHeight),
+            "monitorValue": round(self._states["Monitor Height"]),
+            "shelfValue": round(self._states["Shelf Height"]),
+            "workbenchValue": round(self._states["Workbench Height"]),
             "hand": "None",
             "gesture": "None",
         })
@@ -173,9 +193,9 @@ class DeskController(QObject):
     def getStates(self):
         return {
             "heights": {
-                "Monitor": self._monitorHeight,
-                "Shelf": self._shelfHeight,
-                "Workbench": self._workbenchHeight,
+                "Monitor": self._states["Monitor Height"],
+                "Shelf": self._states["Shelf Height"],
+                "Workbench": self._states["Workbench Height"],
             },
             "max_height": 100,
             "camera_on": self._cameraOnline,
@@ -195,10 +215,10 @@ class DeskController(QObject):
         if (self._busy):
             return
         self._busy = True
-        distance = abs(self._monitorHeight - height)
-        if (self._monitorHeight > height):
+        distance = abs(self._states["Monitor Height"] - height)
+        if (self._states["Monitor Height"] > height):
             direction = "down"
-        elif (self._monitorHeight < height):
+        elif (self._states["Monitor Height"] < height):
             direction = "up"
         else:
             self._busy = False
@@ -212,10 +232,10 @@ class DeskController(QObject):
         if (self._busy):
             return
         self._busy = True
-        distance = abs(self._shelfHeight - height)
-        if (self._shelfHeight > height):
+        distance = abs(self._states["Shelf Height"] - height)
+        if (self._states["Shelf Height"] > height):
             direction = "down"
-        elif (self._shelfHeight < height):
+        elif (self._states["Shelf Height"] < height):
             direction = "up"
         else:
             self._busy = False
@@ -229,10 +249,10 @@ class DeskController(QObject):
         if (self._busy):
             return
         self._busy = True
-        distance = abs(self._workbenchHeight - height)
-        if (self._workbenchHeight > height):
+        distance = abs(self._states["Workbench Height"] - height)
+        if (self._states["Workbench Height"] > height):
             direction = "down"
-        elif (self._workbenchHeight < height):
+        elif (self._states["Workbench Height"] < height):
             direction = "up"
         else:
             self._busy = False
@@ -348,32 +368,32 @@ class DeskController(QObject):
                                 break
                             case "Monitor Platform Up":
                                 if (self._platformSelect == "Monitor Platform"):
-                                    self.setMonitorHeight(self._monitorHeight + 20, False)
+                                    self.setMonitorHeight(self._states["Monitor Height"] + 20, False)
                                 found = True
                                 break
                             case "Shelf Platform Up":
                                 if (self._platformSelect == "Shelf Platform"):
-                                    self.setShelfHeight(self._shelfHeight + 20, False)
+                                    self.setShelfHeight(self._states["Shelf Height"] + 20, False)
                                 found = True
                                 break
                             case "Workbench Platform Up":
                                 if (self._platformSelect == "Workbench Platform"):
-                                    self.setWorkbenchHeight(self._workbenchHeight + 20, False)
+                                    self.setWorkbenchHeight(self._states["Workbench Height"] + 20, False)
                                 found = True
                                 break
                             case "Monitor Platform Down":
                                 if (self._platformSelect == "Monitor Platform"):
-                                    self.setMonitorHeight(self._monitorHeight - 20, False)
+                                    self.setMonitorHeight(self._states["Monitor Height"] - 20, False)
                                 found = True
                                 break
                             case "Shelf Platform Down":
                                 if (self._platformSelect == "Shelf Platform"):
-                                    self.setShelfHeight(self._shelfHeight - 20, False)
+                                    self.setShelfHeight(self._states["Shelf Height"] - 20, False)
                                 found = True
                                 break
                             case "Workbench Platform Down":
                                 if (self._platformSelect == "Workbench Platform"):
-                                    self.setWorkbenchHeight(self._workbenchHeight - 20, False)
+                                    self.setWorkbenchHeight(self._states["Workbench Height"] - 20, False)
                                 found = True
                                 break
             if found:
@@ -477,7 +497,7 @@ class DeskController(QObject):
     def checkPresetMatch(self):
         count = 0
         for p in self._presets:
-            if (p["monitorValue"] == self._monitorHeight and p["shelfValue"] == self._shelfHeight and p["workbenchValue"] == self._workbenchHeight):
+            if (p["monitorValue"] == self._states["Monitor Height"] and p["shelfValue"] == self._states["Shelf Height"] and p["workbenchValue"] == self._states["Workbench Height"]):
                 self.presetSelected.emit(p["name"])
                 count += 1
         if (count == 0):
@@ -485,7 +505,7 @@ class DeskController(QObject):
 
     @Property(float, notify=monitorHeightChanged)
     def monitorHeight(self):
-        return self._monitorHeight
+        return self._states["Monitor Height"]
 
     @Slot(float, bool)
     def setMonitorHeight(self, height: float, preset: bool):
@@ -493,16 +513,18 @@ class DeskController(QObject):
             return
         height = max(0, min(100, height))
         if not preset:
-            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Monitor Height to {height:.0f}%', "Monitor")
             self.updateHistory(f'Adjusting Monitor Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Monitor")
         self.moveMonitor(height)
-        self._monitorHeight = height
+        self._states["Monitor Height"] = height
+        self._saveStates()
+        if not preset:
+            self.checkPresetMatch()
         self.monitorHeightChanged.emit()
 
     @Property(float, notify=shelfHeightChanged)
     def shelfHeight(self):
-        return self._shelfHeight
+        return self._states["Shelf Height"]
 
     @Slot(float, bool)
     def setShelfHeight(self, height: float, preset: bool):
@@ -510,16 +532,18 @@ class DeskController(QObject):
             return
         height = max(0, min(100, height))
         if not preset:
-            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Shelf Height to {height:.0f}%', "Shelf")
             self.updateHistory(f'Adjusting Shelf Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Shelf")
         self.moveShelf(height)
-        self._shelfHeight = height
+        self._states["Shelf Height"] = height
+        self._saveStates()
+        if not preset:
+            self.checkPresetMatch()
         self.shelfHeightChanged.emit()
 
     @Property(float, notify=workbenchHeightChanged)
     def workbenchHeight(self):
-        return self._workbenchHeight
+        return self._states["Workbench Height"]
 
     @Slot(float, bool)
     def setWorkbenchHeight(self, height: float, preset: bool):
@@ -527,11 +551,13 @@ class DeskController(QObject):
             return
         height = max(0, min(100, height))
         if not preset:
-            self.checkPresetMatch()
             self.updateConsole(f'Adjusting Workbench Height to {height:.0f}%', "Workbench")
             self.updateHistory(f'Adjusting Workbench Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Workbench")
         self.moveWorkbench(height)
-        self._workbenchHeight = height
+        self._states["Workbench Height"] = height
+        self._saveStates()
+        if not preset:
+            self.checkPresetMatch()
         self.workbenchHeightChanged.emit()
 
     @Slot()
