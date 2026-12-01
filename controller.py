@@ -34,6 +34,10 @@ defaultStates = {
     "Workbench Height": 0
 }
 
+monitorMax = 18.59
+shelfMax = 18.59
+workbenchMax = 18.59
+
 class DeskController(QObject):
     # Accessory Activity
     cameraOnline = Signal(bool)
@@ -512,10 +516,11 @@ class DeskController(QObject):
         if self._busy:
             return
         height = max(0, min(100, height))
+        motorHeight = (monitorMax * height) / 100
         if not preset:
             self.updateConsole(f'Adjusting Monitor Height to {height:.0f}%', "Monitor")
             self.updateHistory(f'Adjusting Monitor Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Monitor")
-        self.moveMonitor(height)
+        self.moveMonitor(motorHeight)
         self._states["Monitor Height"] = height
         self._saveStates()
         if not preset:
@@ -531,10 +536,11 @@ class DeskController(QObject):
         if self._busy:
             return
         height = max(0, min(100, height))
+        motorHeight = (shelfMax * height) / 100
         if not preset:
             self.updateConsole(f'Adjusting Shelf Height to {height:.0f}%', "Shelf")
             self.updateHistory(f'Adjusting Shelf Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Shelf")
-        self.moveShelf(height)
+        self.moveShelf(motorHeight)
         self._states["Shelf Height"] = height
         self._saveStates()
         if not preset:
@@ -550,10 +556,11 @@ class DeskController(QObject):
         if self._busy:
             return
         height = max(0, min(100, height))
+        motorHeight = (workbenchMax * height) / 100
         if not preset:
             self.updateConsole(f'Adjusting Workbench Height to {height:.0f}%', "Workbench")
             self.updateHistory(f'Adjusting Workbench Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Workbench")
-        self.moveWorkbench(height)
+        self.moveWorkbench(motorHeight)
         self._states["Workbench Height"] = height
         self._saveStates()
         if not preset:
