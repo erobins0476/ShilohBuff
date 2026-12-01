@@ -94,9 +94,10 @@ Popup {
                         anchors.top: parent.top
                         anchors.topMargin: 14
                         text: row.richLabel
-                        textFormat: Text.RichText
+                        textFormat: Text.StyledText
                         wrapMode: Text.Wrap
                         font.pixelSize: 14
+                        lineHeight: 1.2
 
                         color: row.keyWord === "Online" ? Constants.onlineColor
                             : row.keyWord === "Offline" ? Constants.dangerColor
@@ -118,6 +119,7 @@ Popup {
                         elide: Text.ElideLeft
                         font.pixelSize: 14
                         color: Constants.textPrimaryColor
+                        lineHeight: 1.2
                     }
                 }
             }
@@ -198,7 +200,7 @@ Popup {
                         // Emergency stop: only the word "Stop" turns red
                         if (key === "Stop" || key === "Emergency Stop")
                             return safe.replace(/\bstop\b/gi,
-                                "<span style='color:" + Constants.dangerColor + ";'>$&</span>")
+                                "<font color='" + Constants.dangerColor + "'>$&</font>")
 
                         // Platforms and preset names are blue, other keys orange
                         var highlightBlue = key === "Monitor" || key === "Shelf"
@@ -210,7 +212,7 @@ Popup {
                             pattern = root.rx(root.esc(key)) + "|" + pattern
 
                         return safe.replace(new RegExp(pattern, "g"),
-                            "<span style='color:" + color + ";'>$&</span>")
+                            "<font color='" + color + "'>$&</font>")
                     }
                 }
             }

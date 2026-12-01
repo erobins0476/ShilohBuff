@@ -1,8 +1,10 @@
-import os, json
+import os, json, time
 from datetime import datetime
 from PySide6.QtCore import QObject, Signal, Slot, Property
+from motor import Pico
 
 defaultGeneralCommands = [
+    {"name": "Take Control", "hand": "None", "gesture": "None", "direction": "None", "movement": "None"}, 
     {"name": "Emergency Stop", "hand": "None", "gesture": "None", "direction": "None", "movement": "None"}, 
     {"name": "Camera Toggle", "hand": "None", "gesture": "None", "direction": "None", "movement": "None"}, 
     {"name": "Microphone Toggle", "hand": "None", "gesture": "None", "direction": "None", "movement": "None"}, 
@@ -22,7 +24,8 @@ defaultSettings = {
     "Assistant Name": "Computer",
     "Assistant Model": "American Woman",
     "Desk Name": "Gideon's Desk",
-    "Volume": 0,
+    "Volume": 0,    
+    "Assistant Speed": 1.0,
 }
 
 class DeskController(QObject):
@@ -51,7 +54,7 @@ class DeskController(QObject):
 
     def __init__(self, motors, gestures):
         super().__init__()
-        self._motors = motors
+        self._motors = Pico()
         self._presets = self._loadPresets()
         self._gestures = gestures
         self._generalCommands = self._loadGeneralCommands()
@@ -63,6 +66,8 @@ class DeskController(QObject):
         self._shelfHeight = 0.0
         self._settings = self._loadSettings()
         self._platformSelect = ""
+        self._busy = False        
+        self._selectTime = 0.0
 
     def _loadSettings(self):
         settings = dict(defaultSettings)
@@ -161,7 +166,7 @@ class DeskController(QObject):
                 saved = {c["name"]: c for c in json.load(f)}
         except (FileNotFoundError, json.JSONDecodeError):
             saved = {}
-        return [{**d, **{k: saved[d["name"]][k] for k in ("hand", "gesture")
+        return [{**d, **{k: saved[d["name"]][k] for k in ("hand", "gesture", "direction", "movement")
                      if d["name"] in saved and k in saved[d["name"]]}}
             for d in defaultGeneralCommands]
 
@@ -178,8 +183,69 @@ class DeskController(QObject):
             "assistant_on": self._assistantOnline,
         }
 
+    def announceControl(self, inControl):
+        if inControl:
+            self.updateConsole("Gesture Control Taken", "")
+            self.updateHistory("Gesture Control Taken", datetime.now().strftime("%I:%M:%S %p"), "")
+        else:
+            self.updateConsole("Gesture Control Released", "")
+            self.updateHistory("Gesture Control Released", datetime.now().strftime("%I:%M:%S %p"), "")
+
+    def moveMonitor(self, height):
+        if (self._busy):
+            return
+        self._busy = True
+        distance = abs(self._monitorHeight - height)
+        if (self._monitorHeight > height):
+            direction = "down"
+        elif (self._monitorHeight < height):
+            direction = "up"
+        else:
+            self._busy = False
+            self._platformSelect = ""
+            return
+        self._motors.move(1, direction, distance, 420)
+        self._busy = False
+        self._platformSelect = ""
+
+    def moveShelf(self, height):
+        if (self._busy):
+            return
+        self._busy = True
+        distance = abs(self._shelfHeight - height)
+        if (self._shelfHeight > height):
+            direction = "down"
+        elif (self._shelfHeight < height):
+            direction = "up"
+        else:
+            self._busy = False
+            self._platformSelect = ""
+            return
+        self._motors.move(2, direction, distance, 300)
+        self._busy = False
+        self._platformSelect = ""
+
+    def moveWorkbench(self, height):
+        if (self._busy):
+            return
+        self._busy = True
+        distance = abs(self._workbenchHeight - height)
+        if (self._workbenchHeight > height):
+            direction = "down"
+        elif (self._workbenchHeight < height):
+            direction = "up"
+        else:
+            self._busy = False
+            self._platformSelect = ""
+            return
+        self._motors.move(3, direction, distance, 300)
+        self._busy = False
+        self._platformSelect = ""
+
     def handleCommand(self, command):
-        self.updateHistory(f"Vocal Command Recognized: \"{command["text"]}\"", datetime.now().strftime("%I:%M:%S %p"), command["text"])
+        if self._busy:
+            return
+        self.updateHistory(f"Vocal Command Recognized: \"{command['text']}\"", datetime.now().strftime("%I:%M:%S %p"), command['text'])
         match command["command"]:
             case "Preset":
                 for p in self._presets:
@@ -223,91 +289,107 @@ class DeskController(QObject):
             case "Emergency Stop":
                 self.setEmergencyStop()
 
-
-    def handleGesture(self, detection: dict):
-        for hand, details in detection.items():
+    def handleGesture(self, detection: dict):  
+        if self._busy:
+            return      
+        if time.monotonic() - self._selectTime > 5:
+            self._platformSelect = ""
+        selects = [(c["hand"], c["gesture"]) for c in self._generalCommands if c["name"].endswith("Platform Select")]
+        for hand, details in sorted(detection.items(), key=lambda item: not any(
+                gesture == item[1]["gesture"] and h in (item[0], "Either") for h, gesture in selects)):
+            found = False
             gesture, direction, movement = details["gesture"], details["direction"], details["movement"]
-            for preset in self._presets:
-                presetHand = preset.get("hand")
-                if (presetHand == hand or (presetHand == "Either" and hand != "Both")) and preset.get("gesture") == gesture:
-                    if (preset.get("direction") == direction or preset.get("direction") == "None") and (preset.get("movement") == movement or preset.get("movement") == "None"):
-                        key = hand + " " + gesture
-                        if (preset.get("direction") != "None"):
-                            key += " Angled " + direction
-                        if (movement != "None"):
-                            key += " Moving " + movement
-                        self.updateHistory(f"Gesture Detected: {key}", datetime.now().strftime("%I:%M:%S %p"), key)
-                        self.setPresetSelected(preset["name"])
-
             for command in self._generalCommands:
                 commandHand = command.get("hand")
-                if (commandHand == hand or (commandHand == "Either" and commandHand != "Both")) and command.get("gesture") == gesture:
-                    if (command.get("direction") == direction or command.get("direction") == "None") and command.get("movement") == movement:
+                if (commandHand == hand or (commandHand == "Either" and hand != "Both")) and command.get("gesture") == gesture:
+                    if (command.get("direction") == direction or command.get("direction") == "None"):
+                        if command.get("movement", "None") not in ("None", movement):
+                            continue
+                        if command["name"].endswith((" Up", " Down")) and not command["name"].startswith(self._platformSelect or "?"):
+                            found = True
+                            continue
                         key = hand + " " + gesture
                         if (command.get("direction") != "None"):
                             key += " Angled " + direction
                         if (movement != "None"):
                             key += " Moving " + movement
                         self.updateHistory(f"Gesture Detected: {key}", datetime.now().strftime("%I:%M:%S %p"), key)
-                        match (command["name"]):
+                        match (command["name"]):                            
+                            case "Emergency Stop":
+                                self.setEmergencyStop()
+                                found = True
+                                break
                             case "Camera Toggle":
                                 self.setCameraStatus(not self._cameraOnline)
+                                found = True
                                 break
                             case "Microphone Toggle":
                                 self.setMicStatus(not self._micOnline)
+                                found = True
                                 break
                             case "Assistant Toggle":
                                 self.setAssistantStatus(not self._assistantOnline)
+                                found = True
                                 break
                             case "Monitor Platform Select":
-                                self._platformSelect = "Monitor Platform"
+                                self._platformSelect = "Monitor Platform"                                
+                                self._selectTime = time.monotonic()
+                                found = True
                                 break
                             case "Shelf Platform Select":
-                                self._platformSelect = "Shelf Platform"
+                                self._platformSelect = "Shelf Platform"                                
+                                self._selectTime = time.monotonic()
+                                found = True
                                 break
                             case "Workbench Platform Select":
-                                self._platformSelect = "Workbench Platform"
+                                self._platformSelect = "Workbench Platform"                            
+                                self._selectTime = time.monotonic()
+                                found = True
                                 break
                             case "Monitor Platform Up":
                                 if (self._platformSelect == "Monitor Platform"):
-                                    self.updateConsole("Adjusting Monitor Height Up", "Monitor")
-                                    self.updateHistory("Adjusting Monitor Height Up", datetime.now().strftime("%I:%M:%S %p"), "Monitor")
-                                    # Add motor movement
+                                    self.setMonitorHeight(self._monitorHeight + 20, False)
+                                found = True
                                 break
                             case "Shelf Platform Up":
                                 if (self._platformSelect == "Shelf Platform"):
-                                    self.updateConsole("Adjusting Shelf Height Up", "Shelf")
-                                    self.updateHistory("Adjusting Shelf Height Up", datetime.now().strftime("%I:%M:%S %p"), "Shelf")
-                                    # Add motor movement
+                                    self.setShelfHeight(self._shelfHeight + 20, False)
+                                found = True
                                 break
                             case "Workbench Platform Up":
                                 if (self._platformSelect == "Workbench Platform"):
-                                    self.updateConsole("Adjusting Workbench Height Up", "Workbench")
-                                    self.updateHistory("Adjusting Workbench Height Up", datetime.now().strftime("%I:%M:%S %p"), "Workbench")
-                                    # Add motor movement
+                                    self.setWorkbenchHeight(self._workbenchHeight + 20, False)
+                                found = True
                                 break
                             case "Monitor Platform Down":
                                 if (self._platformSelect == "Monitor Platform"):
-                                    self.updateConsole("Adjusting Monitor Height Down", "Monitor")
-                                    self.updateHistory("Adjusting Monitor Height Down", datetime.now().strftime("%I:%M:%S %p"), "Monitor")
-                                    # Add motor movement
+                                    self.setMonitorHeight(self._monitorHeight - 20, False)
+                                found = True
                                 break
                             case "Shelf Platform Down":
                                 if (self._platformSelect == "Shelf Platform"):
-                                    self.updateConsole("Adjusting Shelf Height Down", "Shelf")
-                                    self.updateHistory("Adjusting Shelf Height Down", datetime.now().strftime("%I:%M:%S %p"), "Shelf")
-                                    # Add motor movement
+                                    self.setShelfHeight(self._shelfHeight - 20, False)
+                                found = True
                                 break
                             case "Workbench Platform Down":
                                 if (self._platformSelect == "Workbench Platform"):
-                                    self.updateConsole("Adjusting Workbench Height Down", "Workbench")
-                                    self.updateHistory("Adjusting Workbench Height Down", datetime.now().strftime("%I:%M:%S %p"), "Workbench")
-                                    # Add motor movement
+                                    self.setWorkbenchHeight(self._workbenchHeight - 20, False)
+                                found = True
                                 break
-                        
-    def handleVocal(self, command, value):
-        return
-     
+            if found:
+                continue
+            for preset in self._presets:
+                presetHand = preset.get("hand")
+                if (presetHand == hand or (presetHand == "Either" and hand != "Both")) and preset.get("gesture") == gesture:
+                    if preset.get("direction", "None") in ("None", direction):
+                        key = hand + " " + gesture
+                        if (preset.get("direction", "None") != "None"):
+                            key += " Angled " + direction
+                        if (movement != "None"):
+                            key += " Moving " + movement
+                        self.updateHistory(f"Gesture Detected: {key}", datetime.now().strftime("%I:%M:%S %p"), key)
+                        self.setPresetSelected(preset["name"])
+
     @Property(bool, notify=cameraOnline)
     def cameraStatus(self):
         return self._cameraOnline
@@ -360,6 +442,8 @@ class DeskController(QObject):
 
     @Slot(str)
     def setPresetSelected(self, name: str):
+        if self._busy:
+            return
         preset = next((p for p in self._presets if p["name"] == name), None)
         if preset is None:
             return
@@ -405,14 +489,16 @@ class DeskController(QObject):
 
     @Slot(float, bool)
     def setMonitorHeight(self, height: float, preset: bool):
-        self._monitorHeight = height
-        self.monitorHeightChanged.emit()
+        if self._busy:
+            return
+        height = max(0, min(100, height))
         if not preset:
             self.checkPresetMatch()
-            self.updateConsole(f'Adjusting Monitor Height to {height:.0f}"', "Monitor")
-            self.updateHistory(f'Adjusting Monitor Height to {height:.0f}"', datetime.now().strftime("%I:%M:%S %p"), "Monitor")
-
-        # Move monitor motor
+            self.updateConsole(f'Adjusting Monitor Height to {height:.0f}%', "Monitor")
+            self.updateHistory(f'Adjusting Monitor Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Monitor")
+        self.moveMonitor(height)
+        self._monitorHeight = height
+        self.monitorHeightChanged.emit()
 
     @Property(float, notify=shelfHeightChanged)
     def shelfHeight(self):
@@ -420,13 +506,16 @@ class DeskController(QObject):
 
     @Slot(float, bool)
     def setShelfHeight(self, height: float, preset: bool):
-        self._shelfHeight = height
-        self.shelfHeightChanged.emit()
+        if self._busy:
+            return
+        height = max(0, min(100, height))
         if not preset:
             self.checkPresetMatch()
-            self.updateConsole(f'Adjusting Shelf Height to {height:.0f}"', "Shelf")
-            self.updateHistory(f'Adjusting Shelf Height to {height:.0f}"', datetime.now().strftime("%I:%M:%S %p"), "Shelf")
-        # Move shelf motor
+            self.updateConsole(f'Adjusting Shelf Height to {height:.0f}%', "Shelf")
+            self.updateHistory(f'Adjusting Shelf Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Shelf")
+        self.moveShelf(height)
+        self._shelfHeight = height
+        self.shelfHeightChanged.emit()
 
     @Property(float, notify=workbenchHeightChanged)
     def workbenchHeight(self):
@@ -434,19 +523,22 @@ class DeskController(QObject):
 
     @Slot(float, bool)
     def setWorkbenchHeight(self, height: float, preset: bool):
-        self._workbenchHeight = height
-        self.workbenchHeightChanged.emit()
+        if self._busy:
+            return
+        height = max(0, min(100, height))
         if not preset:
             self.checkPresetMatch()
-            self.updateConsole(f'Adjusting Workbench Height to {height:.0f}"', "Workbench")
-            self.updateHistory(f'Adjusting Workbench Height to {height:.0f}"', datetime.now().strftime("%I:%M:%S %p"), "Workbench")
-        # Move workbench motor
+            self.updateConsole(f'Adjusting Workbench Height to {height:.0f}%', "Workbench")
+            self.updateHistory(f'Adjusting Workbench Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Workbench")
+        self.moveWorkbench(height)
+        self._workbenchHeight = height
+        self.workbenchHeightChanged.emit()
 
     @Slot()
     def setEmergencyStop(self):
         self.updateConsole("Emergency Stop Activated", "Stop")
         self.updateHistory("Emergency Stop Activated", datetime.now().strftime("%I:%M:%S %p"), "Stop")
-        # Stop motors
+        self._motors.stop()
 
     # Settings
     @Property("QVariantMap", notify=settingsUpdated)

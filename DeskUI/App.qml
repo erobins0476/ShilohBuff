@@ -7,7 +7,7 @@ Window {
     flags: Qt.FramelessWindowHint
     //visibility: Window.FullScreen
     width: 1024
-    height: 600
+    height: 612
     title: "Desk Control"
 
     Main {

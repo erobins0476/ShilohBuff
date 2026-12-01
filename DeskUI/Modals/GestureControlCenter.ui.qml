@@ -66,7 +66,7 @@ Popup {
             })
         }
     }
-
+ 
     onAboutToShow: reload()
 
     function assignGeneral(i, field, value) {
@@ -246,14 +246,6 @@ Popup {
                 selected: row.directionValue
                 onActivated: function(i) { row.edited("direction", currentText) }
             }
-
-            StyledCombo {
-                Layout.preferredWidth: 100
-                Layout.alignment: Qt.AlignVCenter
-                model: root.directionOptions
-                selected: row.movementValue
-                onActivated: function(i) { row.edited("movement", currentText) }
-            }
         }
     }
 
@@ -366,14 +358,7 @@ Popup {
             }
             Text {
                 text: "Angle"
-                Layout.preferredWidth: 85
-                leftPadding: 28
-                font.pixelSize: 12
-                color: Constants.textMutedColor
-            }
-            Text {
-                text: "Movement"
-                Layout.preferredWidth: 120
+                Layout.preferredWidth: 105
                 leftPadding: 28
                 font.pixelSize: 12
                 color: Constants.textMutedColor
@@ -450,7 +435,7 @@ Popup {
                     onEdited: function(field, value) {
                         var r = root.applyEdit(presetModel, index, field, value, handModel)
                         controller.setGestureCommand(r.name, r.hand, r.gesture,
-                            r.direction, r.movement, true)
+                            r.direction, "None", true)
                     }
                 }
             }

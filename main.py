@@ -30,6 +30,8 @@ class GestureRecognitionService(Service):
     def _run(self):
         gesture_recognition.run(
             on_trigger=self._controller.handleGesture, 
+            on_motion=self._controller.handleGesture,
+            on_control=self._controller.announceControl,
             stop_event=self._stop,
         )
 
