@@ -560,7 +560,7 @@ class DeskController(QObject):
         if not preset:
             self.updateConsole(f'Adjusting Workbench Height to {height:.0f}%', "Workbench")
             self.updateHistory(f'Adjusting Workbench Height to {height:.0f}%', datetime.now().strftime("%I:%M:%S %p"), "Workbench")
-        self.moveWorkbench(motorHeight)
+        #self.moveWorkbench(motorHeight)
         self._states["Workbench Height"] = height
         self._saveStates()
         if not preset:

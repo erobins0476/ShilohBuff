@@ -25,8 +25,7 @@ DeskControlScreen {
         target: form
 
         function emergencyStopClicked() {
-            console.log("EMERGENCY STOP triggered")
-            // To do: send stop command to all motors immediately.
+            controller.setEmergencyStop()
         }
     }
     
@@ -50,7 +49,7 @@ DeskControlScreen {
             form.platformsPanel.monitorValue = Math.max(0, Math.min(100, percent))
             form.platformsPanel.monitorStateText = "Raised " + percent + "%"
             
-            controller.setMonitorHeight(height, false)
+            controller.setMonitorHeight(percent, false)
         }
 
         function onWorkbenchHeight(height) {
@@ -60,7 +59,7 @@ DeskControlScreen {
             form.platformsPanel.workbenchValue = Math.max(0, Math.min(100, percent))
             form.platformsPanel.workbenchStateText = "Raised  " + percent + "%"
             
-            controller.setWorkbenchHeight(height, false)
+            controller.setWorkbenchHeight(percent, false)
         }
         
         function onShelfHeight(height) {
@@ -70,7 +69,7 @@ DeskControlScreen {
             form.platformsPanel.shelfValue = Math.max(0, Math.min(100, percent))
             form.platformsPanel.shelfStateText = "Raised  " + percent + "%"
             
-            controller.setShelfHeight(height, false)
+            controller.setShelfHeight(percent, false)
         }
     }
 
